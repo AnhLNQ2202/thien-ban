@@ -1,0 +1,51 @@
+{
+  "_ghichu": "Hai lá số tham chiếu dùng để kiểm thử bộ an sao. chi trong mẫu A là 1-based (Tý=1). Mã hành sao: K=Kim, M=Mộc, T=Thủy, H=Hỏa, O=Thổ. Đây là DỮ KIỆN vị trí sao (tính theo quy tắc chuẩn), không phải văn bản để chép.",
+  "A": {
+    "nguon": "lá số mẫu tham chiếu A",
+    "sinh": {"ten": "Nguyễn Văn A", "ngay": 14, "thang": 5, "nam": 1991, "gio": 9, "phut": 30, "gioiTinh": "nam", "lich": "duong"},
+    "info": {"Năm": "1991 Tân Mùi", "Tháng": "5 (4) Quý Tỵ", "Ngày": "14 (1) Giáp Thân", "Giờ": "9 giờ 30 phút Kỷ Tỵ", "Âm dương": "Âm Nam", "Bản mệnh": "Lộ Bàng Thổ - Thổ Ngũ Cục (Cục Thổ Mệnh Thổ bình hòa)", "Cân lượng": "3 lượng 8 chỉ", "Chủ mệnh": "Vũ Khúc", "Chủ thân": "Thiên Tướng"},
+    "ghiChuQuyUoc": "Chủ mệnh tính theo CHI NĂM sinh (Mùi -> Vũ Khúc). Điểm cung = clamp(50 + 7*(số sao tốt - số sao xấu), 22, 88), chỉ đếm các sao trong 'tot'/'xau' (không đếm chính tinh, không đếm vòng Tràng sinh). Lưu niên (LN.) của mẫu A dùng hệ 'lưu niên đại hạn' (năm 1 ở cung đại hạn, năm 2 ở cung xung chiếu...), KHÁC mẫu B dùng tiểu hạn. Ta dùng TIỂU HẠN như mẫu B.",
+    "diem": {"MỆNH": 50, "PHỤ MẪU": 29, "PHÚC ĐỨC": 85, "ĐIỀN TRẠCH": 43, "QUAN LỘC": 50, "NÔ BỘC": 57, "THIÊN DI": 43, "TẬT ÁCH": 88, "TÀI BẠCH": 43, "TỬ TỨC": 71, "PHU THÊ": 50, "HUYNH ĐỆ": 50},
+    "goc": [
+      {"chi":1,"canChi":"C.Tý","hanh":"+Thuỷ","ten":"MỆNH","than":false,"dv":"5","ct":["-THAM LANG (H)"],"ctH":["T"],"tot":["Nguyệt Đức","Văn Tinh","Đào Hoa"],"totH":["H","H","M"],"xau":["Đại Hao","Tử Phù","Thiên Hình (H)"],"xauH":["H","K","H"],"ts":"Mộ","mk":[]},
+      {"chi":2,"canChi":"T.Sửu","hanh":"-Thổ","ten":"PHỤ MẪU","than":false,"dv":"115","ct":["+THIÊN ĐỒNG (H)","-CỰ MÔN (H)"],"ctH":["T","T"],"tot":["Hóa Lộc"],"totH":["M"],"xau":["Bệnh Phù","Tuế Phá","Thiên Hư (H)","Phá Toái"],"xauH":["O","H","T","H"],"ts":"Tử","mk":[]},
+      {"chi":3,"canChi":"C.Dần","hanh":"+Mộc","ten":"PHÚC ĐỨC","than":false,"dv":"105","ct":["-VŨ KHÚC (V)","+THIÊN TƯỚNG (M)"],"ctH":["K","T"],"tot":["Hỷ Thần","Long Đức","Thiên Việt","Thiên Hỉ","Đường Phù"],"totH":["H","T","H","T","M"],"xau":[],"xauH":[],"ts":"Bệnh","mk":[]},
+      {"chi":4,"canChi":"T.Mão","hanh":"-Mộc","ten":"ĐIỀN TRẠCH","than":false,"dv":"95","ct":["+THÁI DƯƠNG (V)","+THIÊN LƯƠNG (V)"],"ctH":["H","M"],"tot":["Phượng Các","Giải Thần","Hóa Quyền"],"totH":["O","M","T"],"xau":["Phi Liêm","Bạch Hổ","Linh Tinh (Đ)","Lưu Hà"],"xauH":["H","K","H","T"],"ts":"Suy","mk":[]},
+      {"chi":5,"canChi":"N.Thìn","hanh":"+Thổ","ten":"QUAN LỘC","than":false,"dv":"85","ct":["+THẤT SÁT (H)"],"ctH":["K"],"tot":["Tấu Thư","Phúc Đức","Thiên Đức","Ân Quang","Thiên Y"],"totH":["K","O","O","M","T"],"xau":["Địa Kiếp","Hỏa Tinh (Đ)","Thiên Diêu (H)","Quả Tú","Thiên La"],"xauH":["H","H","T","O","K"],"ts":"Đế Vượng","mk":[]},
+      {"chi":6,"canChi":"Q.Tỵ","hanh":"-Hoả","ten":"NÔ BỘC","than":false,"dv":"75","ct":["-THIÊN CƠ (V)"],"ctH":["M"],"tot":["Văn Xương (Đ)","Thiên Thọ","Thiên Phúc","Quốc Ấn","Thiên Mã (Đ)"],"totH":["K","O","O","O","H"],"xau":["Tướng Quân","Điếu Khách","Thiên Thương","Hóa Kỵ"],"xauH":["M","H","O","T"],"ts":"Lâm Quan","mk":[{"t":"Triệt","note":"Triệt nằm giữa Thìn-Tỵ"}]},
+      {"chi":7,"canChi":"G.Ngọ","hanh":"+Hoả","ten":"THIÊN DI","than":false,"dv":"65","ct":["+TỬ VI (M)"],"ctH":["O"],"tot":["Thiên Khôi","Thiên Trù"],"totH":["H","O"],"xau":["Tiểu Hao","Trực Phù","Địa Không (H)"],"xauH":["H","K","H"],"ts":"Quan Đới","mk":[]},
+      {"chi":8,"canChi":"Ấ.Mùi","hanh":"-Thổ","ten":"TẬT ÁCH","than":false,"dv":"55","ct":[],"ctH":[],"tot":["Thanh Long","Tả Phù","Hữu Bật","Tam Thai","Bát Tọa","Thiên Tài","Phong Cáo","Hoa Cái"],"totH":["T","O","T","T","M","O","O","K"],"xau":["Thái Tuế","Thiên Sứ"],"xauH":["H","T"],"ts":"Mộc Dục","mk":[]},
+      {"chi":9,"canChi":"B.Thân","hanh":"+Kim","ten":"TÀI BẠCH","than":false,"dv":"45","ct":["-PHÁ QUÂN (H)"],"ctH":["T"],"tot":["Lực Sỹ","Thiếu Dương","Hồng Loan"],"totH":["T","H","T"],"xau":["Thiên Không","Đà La (H)","Cô Thần","Kiếp Sát"],"xauH":["H","K","O","H"],"ts":"Tràng Sinh","mk":[]},
+      {"chi":10,"canChi":"Đ.Dậu","hanh":"-Kim","ten":"TỬ TỨC","than":false,"dv":"35","ct":[],"ctH":[],"tot":["Lộc Tồn (B)","Bác Sỹ","Văn Khúc","Thiên Quan","Hóa Khoa"],"totH":["O","T","T","H","T"],"xau":["Tang Môn","Đẩu Quân"],"xauH":["M","H"],"ts":"Dưỡng","mk":[]},
+      {"chi":11,"canChi":"M.Tuất","hanh":"+Thổ","ten":"PHU THÊ","than":true,"dv":"25","ct":["-LIÊM TRINH (M)","-THIÊN PHỦ (V)"],"ctH":["H","O"],"tot":["Thiếu Âm","Thiên Quý","Địa Giải"],"totH":["T","O","O"],"xau":["Quan Phủ","Kình Dương (Đ)","Địa Võng"],"xauH":["H","K","K"],"ts":"Thai","mk":[]},
+      {"chi":12,"canChi":"K.Hợi","hanh":"-Thuỷ","ten":"HUYNH ĐỆ","than":false,"dv":"15","ct":["-THÁI ÂM (M)"],"ctH":["T"],"tot":["Long Trì","Thai Phụ","Thiên Giải"],"totH":["T","K","H"],"xau":["Phục Binh","Quan Phù","Thiên Khốc (H)"],"xauH":["H","H","T"],"ts":"Tuyệt","mk":[{"t":"Tuần","note":"Tuần nằm giữa Tuất-Hợi"}]}
+    ],
+    "luu2026": {"namXem": "Bính Ngọ (2026), 36 tuổi", "theoChi": {
+      "Tý": ["L.Thiên Hư","L.Thiên Khốc"], "Sửu": ["L.Hóa Lộc"], "Dần": ["L.Bạch Hổ"], "Mão": ["L.Đào Hoa"], "Thìn": [], "Tỵ": ["L.Lộc Tồn","L.Hóa Quyền","L.Hóa Khoa"], "Ngọ": ["L.Văn Khúc","L.Kình Dương","L.Thái Tuế"], "Mùi": [], "Thân": ["L.Văn Xương","L.Thiên Mã","L.Tang Môn"], "Dậu": ["L.Thiên Việt","L.Hồng Loan"], "Tuất": ["L.Hóa Kỵ"], "Hợi": ["L.Thiên Khôi","L.Kiếp Sát"]},
+      "ghiChu": "Mẫu A không hiển thị L.Đà La (lẽ ra ở Thìn). ĐV.MỆNH năm 2026 ở Dậu (đại hạn 35-44)."
+    }
+  },
+  "B": {
+    "nguon": "lá số mẫu tham chiếu B (chỉ có chính tinh + vài dữ kiện)",
+    "sinh": {"ten": "Nguyễn Văn An", "ngay": 15, "thang": 3, "nam": 1992, "gioChi": "Thìn", "gio": 8, "phut": 0, "gioiTinh": "nam", "lich": "duong"},
+    "info": {"Năm": "1992 - Nhâm Thân", "Tháng": "3 (2) - Quý Mão", "Ngày": "15 (12) - Canh Dần", "Giờ": "Canh Thìn", "Năm xem": "Bính Ngọ (2026), 35 tuổi", "Âm dương": "Dương Nam", "Cục": "Kim Tứ Cục", "Bản mệnh": "Kiếm Phong Kim", "Sinh/Khắc": "Cục Kim hòa Mệnh Kim", "Mệnh chủ": "Liêm Trinh", "Thân chủ": "Thiên Lương", "Lai nhân cung": "Phụ Mẫu"},
+    "cung": {
+      "Hợi": {"canChi": "T.Hợi", "ten": "Mệnh", "dh": 4, "ct": ["Thiên Đồng (Đ)"]},
+      "Tý": {"canChi": "N.Tý", "ten": "Phụ Mẫu", "dh": 14, "ct": ["Vũ Khúc (V)", "Thiên Phủ (M)"]},
+      "Sửu": {"canChi": "Q.Sửu", "ten": "Phúc Đức", "dh": 24, "ct": ["Thái Dương (Đ)", "Thái Âm (Đ)"]},
+      "Dần": {"canChi": "N.Dần", "ten": "Điền Trạch", "dh": 34, "ct": ["Tham Lang (Đ)"], "dv2026": "ĐV.MỆNH"},
+      "Mão": {"canChi": "Q.Mão", "ten": "Quan Lộc", "dh": 44, "ct": ["Thiên Cơ (M)", "Cự Môn (M)"]},
+      "Thìn": {"canChi": "G.Thìn", "ten": "Nô Bộc", "dh": 54, "ct": ["Tử Vi (V)", "Thiên Tướng (V)"]},
+      "Tỵ": {"canChi": "Ấ.Tỵ", "ten": "Thiên Di", "dh": 64, "ct": ["Thiên Lương (H)"]},
+      "Ngọ": {"canChi": "B.Ngọ", "ten": "Tật Ách", "dh": 74, "ct": ["Thất Sát (M)"]},
+      "Mùi": {"canChi": "Đ.Mùi", "ten": "Tài Bạch", "dh": 84, "ct": [], "than": true},
+      "Thân": {"canChi": "M.Thân", "ten": "Tử Tức", "dh": 94, "ct": ["Liêm Trinh (V)"], "ln2026": "LN.MỆNH (tiểu hạn tuổi 35)"},
+      "Dậu": {"canChi": "K.Dậu", "ten": "Phu Thê", "dh": 104, "ct": []},
+      "Tuất": {"canChi": "C.Tuất", "ten": "Huynh Đệ", "dh": 114, "ct": ["Phá Quân (Đ)"]}
+    }
+  },
+  "batTu": {
+    "A": {"nam": "Tân Mùi", "thang": "Quý Tỵ", "ngay": "Giáp Thân", "gio": "Kỷ Tỵ"},
+    "B": {"nam": "Nhâm Thân", "thang": "Quý Mão", "ngay": "Canh Dần", "gio": "Canh Thìn"}
+  }
+}

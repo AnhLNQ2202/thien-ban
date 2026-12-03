@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="vi" data-theme="b">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Thiên Bàn — Tử Vi &amp; Bát Tự</title>
+  <meta name="description" content="Lập lá số Tử Vi 12 cung và tứ trụ Bát Tự ngay trên trình duyệt, kèm bài luận bảy phần viết bằng tiếng Việt.">
+  <meta name="theme-color" content="#E8DCC1">
+  <meta name="color-scheme" content="light">
+  <!-- Biểu tượng tab: con dấu son tự vẽ -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='10' fill='%239A3526'/%3E%3Crect x='10' y='10' width='44' height='44' rx='6' fill='none' stroke='%23FBF7EC' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='11' fill='none' stroke='%23FBF7EC' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='3' fill='%23FBF7EC'/%3E%3C/svg%3E">
+
+  <!-- Phông chữ (có phông dự phòng trong site.css khi ngoại tuyến) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=IBM+Plex+Mono:wght@400;500&family=Lora:wght@500;600&display=swap">
+
+  <!-- CSS: khung website trước, bài luận sau -->
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/bai.css">
+</head>
+<body>
+  <a class="bo-qua" href="#app">Bỏ qua, tới nội dung chính</a>
+
+  <!-- Đầu trang: app.js vẽ theo từng trang (giấy cổ hoặc thư phòng tối) -->
+  <header id="dau-trang" class="tb-dau-khung"></header>
+
+  <main id="app" tabindex="-1">
+    <!-- Khung chờ: thay bằng nội dung khi app.js khởi động -->
+    <div class="cho-nap" role="status">
+      <p class="cho-nap-chu">Đang mở Thiên Bàn…</p>
+    </div>
+  </main>
+
+  <!-- Chân trang: ẩn ở luồng quiz -->
+  <footer id="chan-trang" class="tb-chan-khung"></footer>
+
+  <noscript>
+    <div class="khong-js">
+      <p class="khong-js-tieu-de">Thiên Bàn cần JavaScript để an sao</p>
+      <p>Toàn bộ việc lập lá số Tử Vi, dựng tứ trụ Bát Tự và viết bài luận đều chạy ngay trong trình duyệt của bạn. Hãy bật JavaScript cho trang này rồi tải lại; không có thông tin nào được gửi ra ngoài.</p>
+    </div>
+  </noscript>
+
+  <!-- Thứ tự nạp theo docs/SPEC.md §1 -->
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/lich.js"></script>
+  <script src="assets/js/tuvi.js"></script>
+  <script src="assets/js/battu.js"></script>
+  <script src="assets/js/thongke.js"></script>
+
+  <!-- Nội dung (15 tệp) -->
+  <script src="assets/js/nd/chinhtinh-1.js"></script>
+  <script src="assets/js/nd/chinhtinh-2.js"></script>
+  <script src="assets/js/nd/chinhtinh-3.js"></script>
+  <script src="assets/js/nd/chinhtinh-4.js"></script>
+  <script src="assets/js/nd/chinhtinh-5.js"></script>
+  <script src="assets/js/nd/chinhtinh-6.js"></script>
+  <script src="assets/js/nd/chinhtinh-7.js"></script>
+  <script src="assets/js/nd/phutinh-1.js"></script>
+  <script src="assets/js/nd/phutinh-2.js"></script>
+  <script src="assets/js/nd/cung.js"></script>
+  <script src="assets/js/nd/mobai.js"></script>
+  <script src="assets/js/nd/vanhan.js"></script>
+  <script src="assets/js/nd/chandung.js"></script>
+  <script src="assets/js/nd/battu.js"></script>
+  <script src="assets/js/nd/quiz-trang.js"></script>
+
+  <script src="assets/js/luan.js"></script>
+  <script src="assets/js/ve-bai.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>
