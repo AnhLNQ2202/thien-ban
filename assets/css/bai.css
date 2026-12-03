@@ -150,6 +150,7 @@
 
 /* Cuộn ngang nội bộ (không làm trang cuộn ngang) */
 .vb-cuon-ngang {
+  position: relative;                    /* giữ chữ ẩn (.vb-an-chu, position: absolute) trong khung cuộn, khỏi làm rộng cả trang trên điện thoại */
   max-width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
@@ -305,6 +306,7 @@
 }
 .vb-ls-goiy span { font-size: 15px; color: var(--vb-son); }
 .vb-ls-cuon {
+  position: relative;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;

@@ -46,7 +46,7 @@
     menh: "bản thân và cách bạn phản ứng", phu_mau: "cha mẹ, bề trên và giấy tờ",
     phuc_duc: "phúc phận, đời sống tinh thần và dòng họ", dien_trach: "nhà cửa và của để dành",
     quan_loc: "công việc và đường công danh", no_boc: "bạn bè, đồng nghiệp và người cộng sự",
-    thien_di: "chuyện ra ngoài, đi xa và tiếng tăm", tat_ach: "sức khỏe và những chỗ dễ hao mòn",
+    thien_di: "việc ra ngoài, đi xa và tiếng tăm", tat_ach: "sức khỏe và sức bền của cơ thể",
     tai_bach: "tiền bạc và cách bạn cầm giữ nó", tu_tuc: "con cái và những gì bạn ươm trồng",
     phu_the: "tình duyên và người bạn đời", huynh_de: "anh chị em và những người ngang hàng thân thiết"
   };
@@ -359,12 +359,16 @@
     var dam = {};
     [["saoMenh", "menh"], ["saoQuan", "quan_loc"], ["saoTai", "tai_bach"], ["saoPhuThe", "phu_the"], ["saoTat", "tat_ach"]].forEach(function (p) {
       var c = ctx.K[p[1]];
-      ctx.tkGoc[p[0]] = c ? ctx.chuSao(c, false) : "";
-      dam[p[0]] = c ? ctx.chuSao(c, true) : "";
+      // Hai chính tinh đồng cung nối bằng "cùng": các câu mẫu thường đã có sẵn chữ "và" ngay sau token.
+      ctx.tkGoc[p[0]] = c ? ctx.chuSao(c, false).replace(" và ", " cùng ") : "";
+      dam[p[0]] = c ? ctx.chuSao(c, true).replace(" và ", " cùng ") : "";
     });
     ctx.tkGoc.dam = dam;
   }
   var NC = NguCanh.prototype;
+  // Từ khóa của chính tinh có lẫn nhãn phân loại (tướng tinh, tài tinh…) và danh từ chỉ người, vật:
+  // các từ ấy không dùng được trong câu kiểu “nét …”, nên lọc ra.
+  var KHONG_LA_NET = /(^| )tinh$|^(người cha|mẹ và nữ giới|điền trạch|đào hoa|thứ đào hoa|thị phi|kho tàng|thành bại nhanh|danh tiếng)$/;
 
   NC.cungTai = function (chi) { return this.C[m12(chi)] || null; };
   NC.xungCua = function (cung) { return this.cungTai(cung.chi + 6); };
@@ -412,6 +416,18 @@
     var ds = chinhTinhCua(cung);
     return ds.length ? noiDs(ds.map(damSao)) : "vô chính diệu";
   };
+  // Dạng đầy đủ có động từ: "có **X**" / "không có chính tinh nên mượn **X** từ cung Y đối diện" / "không có chính tinh".
+  NC.coSaoDu = function (cung) {
+    var ch = this.chinhCua(cung);
+    if (!ch.ds.length) { return "không có chính tinh"; }
+    var t = noiDs(ch.ds.map(damSao));
+    return ch.muon ? "không có chính tinh nên mượn " + t + " từ cung " + ch.cungMuon.ten + " đối diện" : "có " + t;
+  };
+  // Dạng có động từ, dùng trong câu ráp: "có **Tham Lang (H)**" / "không có chính tinh".
+  NC.coSao = function (cung) {
+    var ds = chinhTinhCua(cung);
+    return ds.length ? "có " + noiDs(ds.map(damSao)) : "không có chính tinh";
+  };
   NC.mang = function (key) { return CUNG_MANG[key] || "mảng đời này"; };
   NC.luu = function (nam) {
     if (Object.prototype.hasOwnProperty.call(this.luuDem, nam)) { return this.luuDem[nam]; }
@@ -439,7 +455,10 @@
   NC.tuKhoa = function (cung, i) {
     var ch = this.chinhCua(cung);
     var tk = [];
-    ch.ds.forEach(function (s) { var nd = g.ND && g.ND.chinhTinh && g.ND.chinhTinh[s.key]; mang(nd && nd.tuKhoa).forEach(function (x) { if (str(x) && tk.indexOf(x) < 0) { tk.push(x); } }); });
+    ch.ds.forEach(function (s) {
+      var nd = g.ND && g.ND.chinhTinh && g.ND.chinhTinh[s.key];
+      mang(nd && nd.tuKhoa).forEach(function (x) { if (str(x) && tk.indexOf(x) < 0 && !KHONG_LA_NET.test(x)) { tk.push(x); } });
+    });
     if (!tk.length) { tk = ["linh hoạt", "dễ thích nghi", "nhạy với hoàn cảnh"]; }
     return i == null ? tk : (tk[i % tk.length] || tk[0]);
   };
@@ -717,7 +736,7 @@
       if (!nd) { return; }
       var f = LINH_VUC[cung.key];
       var dung = f && str(nd[f]) ? f : "chung";
-      if (m.them(nd[dung], { cung: cung.ten }, "pt|" + hk + "|" + (dung === "chung" ? "chung|" + cung.chi : dung))) { co = true; }
+      if (m.them(ganTenSao(nd[dung], str(nd.ten)), { cung: cung.ten }, "pt|" + hk + "|" + (dung === "chung" ? "chung|" + cung.chi : dung))) { co = true; }
     });
     return co;
   }
@@ -732,6 +751,17 @@
       if (m.them(t, { cung: cung.ten }, p[0] + "|" + cung.key)) { co = true; }
     });
     return co;
+  }
+
+  // Nhiều đoạn phụ tinh viết gọn kiểu "Ở cung X, sao …" mà không nêu tên: chèn tên sao để đoạn đứng riêng vẫn rõ nghĩa.
+  function ganTenSao(t, ten) {
+    t = str(t);
+    if (!t || !ten || t.indexOf(ten) >= 0) { return t; }
+    if (/^Ở cung [^,]+, sao /.test(t)) { return t.replace(/^(Ở cung [^,]+, )sao /, "$1**" + ten + "** "); }
+    if (/^Ở cung [^,]+, đây là sao /.test(t)) { return t.replace(/^(Ở cung [^,]+, )đây là sao /, "$1**" + ten + "** là sao "); }
+    if (/^Ở cung [^,]+, /.test(t)) { return t.replace(/^Ở cung ([^,]+), /, "Với **" + ten + "** ở cung $1, "); }
+    if (/có sao này/.test(t)) { return t.replace(/có sao này/, "có **" + ten + "**"); }
+    return "**" + ten + "**: " + thuongDau(t);
   }
 
   // Đoạn phụ tinh: chọn 2–4 sao nổi bật có mặt, lấy trường theo lĩnh vực (hoặc "chung").
@@ -749,7 +779,7 @@
         if (f !== "chung" && str(nd.chung) && !ctx.nguon["pt|" + s.key + "|chung|" + cung.chi]) { f = "chung"; src = "pt|" + s.key + "|chung|" + cung.chi; }
         else { continue; }
       }
-      var t = ctx.xuLy(nd[f], { cung: cung.ten });
+      var t = ctx.xuLy(ganTenSao(nd[f], s.ten), { cung: cung.ten });
       if (!t || ctx.daDung[khoaDoan(t)]) { continue; }
       chon.push(s);
       texts.push({ t: t, src: src });
@@ -1181,7 +1211,7 @@
   }
   function mocCT(m, cung, field) {
     var ch = m.ctx.chinhCua(cung);
-    if (!ch.ds.length) { return ""; }
+    if (!ch.ds.length || ch.muon) { return ""; }   // sao mượn không đủ sức làm luận điểm của cả mục
     return str(lay(m.ctx.ND, "chinhTinh." + ch.ds[0].key + ".moc." + field));
   }
 
@@ -1514,7 +1544,7 @@
     m.mo();
     var s = ctx.saoTrenLaSo(ky.sao) || { ten: str(lay(ctx.TV, "SAO." + ky.sao + ".ten")) || "", sang: null };
     m.them("Năm sinh " + str(ctx.laSo.canChiNam) + " hóa **Hóa Kỵ** vào sao " + damSao(s) + ", đóng tại cung " + cung.ten + " (" + cung.chiTen + "), cung về " + ctx.mang(cung.key) +
-      ". Cung này có " + ctx.saoNgan(cung) + " và đạt " + cung.diem + " điểm, nên nỗi bận lòng ở đây " + (cung.diem >= 57 ? "có chỗ dựa để gỡ" : cung.diem >= 50 ? "đi kèm cả lực đỡ lẫn lực cản" : "dễ dày lên nếu để lâu") + ".");
+      ". Cung này " + ctx.coSao(cung) + ", đạt " + cung.diem + " điểm, nên nỗi bận lòng ở đây " + (cung.diem >= 57 ? "có chỗ dựa để gỡ" : cung.diem >= 50 ? "đi kèm cả lực đỡ lẫn lực cản" : "dễ dày lên nếu để lâu") + ".");
     m.them(lay(ctx.ND, "tuHoaNghia.ky"), null, "thn|ky");
     m.them(lay(ctx.ND, "tuHoaCung.ky." + cung.key), { cung: cung.ten }, "thc|ky|" + cung.key);
     var y = namTieuHanToi(ctx, cung.chi, ctx.namXem, 12);
@@ -1541,7 +1571,7 @@
     var hl = th.loc && th.loc.cungKey !== (top && top.key) ? th.loc : (th.khoa || th.quyen);
     if (hl) {
       var tenH = hl === th.loc ? "Hóa Lộc" : (hl === th.khoa ? "Hóa Khoa" : "Hóa Quyền");
-      manh.push("**" + tenH + "** đóng ở cung " + hl.cungTen + ": chuyện " + ctx.mang(hl.cungKey) + " thường trôi chảy hơn, ít phải gồng.");
+      manh.push("**" + tenH + "** đóng ở cung " + hl.cungTen + ": mảng " + ctx.mang(hl.cungKey) + " thường trôi chảy hơn, ít phải gồng.");
     }
     var bot = xs[xs.length - 1];
     if (bot) { giu.push("Cung " + bot.ten + " chỉ " + bot.diem + " điểm: mảng " + ctx.mang(bot.key) + " là chỗ nên đi chậm, chuẩn bị kỹ và tìm người đỡ từ sớm."); }
@@ -1556,3 +1586,1845 @@
     m.themDs(giu, "ol", "Ba điểm cần canh chừng");
     m.ket();
   };
+
+  /* =====================================================================
+     10. BỘ DỰNG TỪNG MỤC — PHẦN II: THÂN THẾ
+     ===================================================================== */
+  var MUOI_HAI = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+  // Mức điểm dùng để chọn biến thể câu: cao (≥ 57), vừa (50), thấp (≤ 43).
+  function mucDiem(d) { return d >= 57 ? "cao" : (d >= 50 ? "vua" : "thap"); }
+  // Trộn xen kẽ hai danh sách, bỏ trùng, lấy n phần tử.
+  function tronDs(a, b, n) {
+    var r = [], i = 0;
+    while (r.length < n && (i < a.length || i < b.length)) {
+      if (i < a.length && r.indexOf(a[i]) < 0) { r.push(a[i]); }
+      if (r.length < n && i < b.length && r.indexOf(b[i]) < 0) { r.push(b[i]); }
+      i++;
+    }
+    return r;
+  }
+  // Danh sách (nghề hợp, nghề tránh, tạng…) của chính tinh đọc cho một cung.
+  function dsCT(ctx, cung, field, n) {
+    var ch = ctx.chinhCua(cung);
+    if (!ch.ds.length) { return []; }
+    function l(s) { return mang(lay(ctx.ND, "chinhTinh." + s.key + "." + field)).filter(function (x) { return !!str(x); }); }
+    return tronDs(l(ch.ds[0]), ch.ds.length > 1 ? l(ch.ds[1]) : [], n);
+  }
+  var CUNG_NGUOI = {
+    menh: "chính cách cư xử của bạn: bạn có duyên được giúp ngay từ lần gặp đầu",
+    phu_mau: "cha mẹ, thầy cô và những người lớn tuổi hơn",
+    phuc_duc: "người trong họ hàng, bậc trưởng thượng và những người cùng niềm tin",
+    dien_trach: "người trong nhà, hàng xóm và nơi bạn ở",
+    quan_loc: "người trong nghề và cấp trên trực tiếp",
+    no_boc: "bạn bè, đồng nghiệp và người cộng tác",
+    thien_di: "người gặp ở nơi xa, khách hàng và đối tác bên ngoài",
+    tat_ach: "thầy thuốc và những người đỡ bạn lúc yếu",
+    tai_bach: "người gắn với chuyện tiền bạc như khách hàng, người góp vốn",
+    tu_tuc: "lớp người trẻ hơn như học trò, con cháu, nhân viên mới",
+    phu_the: "người bạn đời và gia đình bên ấy",
+    huynh_de: "anh chị em và bạn bè ngang vai"
+  };
+  var MOI_TRUONG_NHOM = {
+    cam_lai: "Về con người, bạn hợp nơi có phân vai rõ, có việc để chịu trách nhiệm và có người để dẫn dắt. Nơi quá lộn xộn làm bạn mệt vì phải dọn; nơi bạn không được quyết gì làm bạn héo dần.",
+    xung_pha: "Về con người, bạn hợp nơi có việc khó, có mục tiêu rõ và được tự chọn cách làm. Nơi nhiều thủ tục, họp nhiều hơn làm, dễ khiến bạn bứt rứt và va chạm.",
+    muu_tri: "Về con người, bạn hợp nơi tôn trọng chuyên môn, cho bạn thời gian nghĩ và có người đủ giỏi để hỏi. Nơi chỉ cần làm nhanh, không cần làm đúng, sẽ khiến bạn thấy mình thừa.",
+    toa_sang: "Về con người, bạn hợp nơi có khách, có người nhìn thấy việc mình làm và có cái mới để hào hứng. Nơi lặng lẽ, ít giao tiếp, công sức không ai biết, sẽ làm bạn tắt dần.",
+    em_diu: "Về con người, bạn hợp nơi không khí hòa nhã, đồng nghiệp tử tế, nhịp việc đều. Nơi cạnh tranh gắt, hay to tiếng, rút sức bạn nhanh hơn chính khối lượng công việc.",
+    linh_hoat: "Về con người, bạn hợp nơi có người dẫn đường tốt và có nhiều kiểu việc để thử. Vì bạn dễ thấm nếp của nơi mình đứng, hãy chọn nơi có nếp tốt."
+  };
+  var VIEC_NGHE_NHOM = {
+    cam_lai: "Xin hoặc tự nhận một phần việc mà bạn được quyết từ đầu đến cuối, dù nhỏ; làm tốt phần ấy là cách nhanh nhất để được giao phần lớn hơn.",
+    xung_pha: "Chọn một việc khó mà mọi người đang ngại, nhận nó và làm cho xong trong ba tháng; sức của bạn cần một chỗ để dồn vào.",
+    muu_tri: "Mỗi quý viết ra một đề xuất cải tiến có số liệu và gửi cho người có quyền quyết; đầu óc phân tích của bạn cần được nhìn thấy.",
+    toa_sang: "Tìm một dịp để việc mình làm được nhiều người thấy: một buổi trình bày, một bài viết, một sản phẩm mang tên bạn.",
+    em_diu: "Chọn một kỹ năng gần con người (lắng nghe, chăm sóc, hướng dẫn) và học cho thành nghề; đó là chỗ bạn hơn người mà không phải gồng.",
+    linh_hoat: "Tìm một người đi trước đáng học và xin làm cùng họ một việc cụ thể; bạn lớn nhanh nhất khi đứng cạnh người giỏi."
+  };
+  var LAM_CHU_CAU = {
+    lam_cong: "Bạn đang làm công. Nếu trong đầu có ý ra riêng, hãy thử ở quy mô nhỏ ngoài giờ trước: một đơn hàng, một khách đầu tiên cho bạn biết nhiều hơn cả năm ngồi tính.",
+    lam_chu: "Bạn đang làm chủ. Hãy đọc phần trên như lời nhắc về việc nào nên tự tay giữ, việc nào nên giao: người làm chủ bền thường là người biết mình không nên ôm phần nào.",
+    tu_do: "Bạn đang làm tự do, tức đã làm chủ chính mình. Câu hỏi kế tiếp là có nên dựng đội hay không; hãy thử thuê ngoài một phần việc trước khi nhận người cố định.",
+    di_hoc: "Bạn đang đi học hoặc tạm nghỉ, nên chưa cần chọn dứt khoát. Vài năm đầu làm cho người khác là cách học rẻ nhất để biết mình có hợp làm chủ hay không.",
+    noi_tro: "Bạn đang lo việc nhà hoặc đã nghỉ hưu. Nếu muốn có một việc riêng, hãy bắt đầu thật nhỏ, vốn ít, vui là chính; thấy hợp rồi mới tính lớn dần."
+  };
+  var AP_LUC = {
+    cao: "Cung Quan Lộc (cung về công việc) của bạn đạt {d} điểm, nhiều sao đỡ. Vì vậy áp lực nghề với bạn thường ở mức vừa sức: khi việc dồn, hay có người hoặc có dịp gỡ giúp. Chỗ cần để ý là đừng vì thuận mà lơ phần nền.",
+    vua: "Cung Quan Lộc (cung về công việc) của bạn đạt {d} điểm, sao đỡ và sao cản ngang nhau. Vì vậy nhịp làm việc có lúc trôi, có lúc khựng; cách bạn xếp việc và giữ sức quyết định phần lớn kết quả.",
+    thap: "Cung Quan Lộc (cung về công việc) của bạn đạt {d} điểm, sao cản nhiều hơn sao đỡ. Vì vậy đường nghề thường đòi bạn bỏ công nhiều hơn người khác, nhất là mấy năm đầu. Bù lại, thứ bạn học được qua lúc khó thường là của thật, ít ai lấy đi được."
+  };
+  var GOC_VUNG = {
+    menh: "Về phía vững, chỗ dựa đầu tiên là chính con người bạn: hãy chọn việc và cách kiếm tiền dựa trên tính cách thật của mình, thay vì ép mình theo nghề đang được giá.",
+    quan_loc: "Về phía vững, chỗ dựa đầu tiên là công việc: cứ làm nghề cho tới nơi, tiền và chỗ đứng thường đi theo sau.",
+    tai_bach: "Về phía vững, chỗ dựa đầu tiên là đồng tiền: bạn có duyên với chuyện kiếm và xoay tiền; hãy dùng nó để mua thời gian học nghề và chăm lại bản thân.",
+    thien_di: "Về phía vững, chỗ dựa đầu tiên là chuyện ra ngoài: đi xa, gặp người lạ, làm việc với bên ngoài thường có lợi cho bạn hơn ngồi một chỗ."
+  };
+  var GOC_YEU = {
+    menh: "Về phía cần đỡ, việc đầu tiên là chăm bản thân: sức khỏe, sự tự tin, cách giữ nhịp. Người mệt thì việc gì cũng thành nặng, nên chăm mình là chăm cả ba góc còn lại.",
+    quan_loc: "Về phía cần đỡ, việc đầu tiên là công việc: đường nghề dễ có đoạn chững. Tay nghề thật và một người hướng dẫn tốt là hai thứ gia cố hiệu quả nhất.",
+    tai_bach: "Về phía cần đỡ, việc đầu tiên là đồng tiền: thu nhập dễ thất thường hoặc khó giữ. Một quỹ dự phòng và thói quen ghi chép chi tiêu giúp góc này bớt chênh.",
+    thien_di: "Về phía cần đỡ, việc đầu tiên là chuyện ra ngoài: môi trường lạ dễ làm bạn tốn sức. Chuẩn bị kỹ trước mỗi lần đổi chỗ, đi xa, làm với người mới là đủ."
+  };
+
+  B.quan_loc = function (m, ctx) {
+    mucCung(m, "quan_loc", "quan", { sau: function (mm) { quizDoan(mm, "nghe"); } });
+  };
+
+  B.tam_hop = function (m, ctx) {
+    var menh = ctx.menh, quan = ctx.K.quan_loc, tai = ctx.K.tai_bach, di = ctx.K.thien_di;
+    m.cung = menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    m.them(ctx.ND.tamPhuongGiai, null, "tamPhuongGiai");
+    if (quan && tai && di) {
+      var bo = [menh, quan, tai, di];
+      var tb = Math.round((menh.diem + quan.diem + tai.diem + di.diem) / 4);
+      m.them("Với lá số của bạn, bốn cung ấy là: cung Mệnh tại " + menh.chiTen + " " + ctx.coSao(menh) + " (" + menh.diem + " điểm); cung Quan Lộc tại " + quan.chiTen + " " + ctx.coSao(quan) + " (" + quan.diem +
+        " điểm); cung Tài Bạch tại " + tai.chiTen + " " + ctx.coSao(tai) + " (" + tai.diem + " điểm); và cung Thiên Di nằm đối diện cung Mệnh, " + ctx.coSao(di) + " (" + di.diem +
+        " điểm). Tính chung cả bộ được khoảng " + tb + " điểm, tức ở mức “" + ctx.nhan(tb) + "”.");
+      var xs = bo.slice().sort(function (a, b) { return b.diem - a.diem; });
+      if (xs[0].diem === xs[3].diem) {
+        m.them("Bốn cung ngang điểm nhau, nên bộ khung này đứng khá cân: không góc nào kéo cả bộ lên, cũng không góc nào kéo xuống. Con người, công việc và đồng tiền của bạn thường lên xuống cùng nhau, nên chăm đều cả ba là cách đi vững nhất.");
+      } else {
+        var tenC = function (c) { return "cung " + c.ten; };
+        var cao = xs.filter(function (c) { return c.diem === xs[0].diem; }), thap = xs.filter(function (c) { return c.diem === xs[3].diem; });
+        m.them("Trong bộ bốn, phía vững hơn là " + noiDs(cao.map(tenC)) + " (" + (cao.length > 1 ? "cùng " : "") + xs[0].diem + " điểm); phía cần đỡ là " + noiDs(thap.map(tenC)) + " (" + (thap.length > 1 ? "cùng " : "") + xs[3].diem + " điểm). " +
+          (GOC_VUNG[cao[0].key] || "") + " " + (GOC_YEU[thap[0].key] || ""));
+      }
+    }
+    m.ket();
+    m.visual = { type: "tamphuong", data: tamPhuongData(ctx, menh) };
+  };
+
+  B.nghe_hop = function (m, ctx) {
+    var menh = ctx.menh, quan = ctx.K.quan_loc || menh;
+    m.cung = quan;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    var a = dsCT(ctx, quan, "nghe_hop", 6);
+    var b = dsCT(ctx, menh, "nghe_hop", 12).filter(function (x) { return a.indexOf(x) < 0; }).slice(0, 4);
+    m.them("Nghề hợp đọc trước hết ở cung Quan Lộc (cung về công việc), rồi mới tới cung Mệnh (con người bạn). Cung Quan Lộc của bạn " + ctx.coSaoDu(quan) + ", còn cung Mệnh " + ctx.coSaoDu(menh) +
+      ". Dưới đây là những nhóm việc đúng với chất của hai cung ấy. Hãy coi đó là gợi ý về kiểu việc, không phải danh sách nghề bắt buộc phải chọn.");
+    m.themDs(a, "ul", "Theo sao ở cung Quan Lộc");
+    if (quan !== menh) { m.themDs(b, "ul", "Theo sao ở cung Mệnh"); }
+    m.them("Điểm chung của các nhóm việc này là chúng cho nét “" + ctx.tuKhoa(quan, 0) + "” và “" + ctx.tuKhoa(menh, 1) + "” của bạn được dùng mỗi ngày. Một nghề không có tên trong danh sách vẫn hợp, miễn là nó có hai nét ấy.");
+    var nc = NGHE_CAU[ctx.quiz.nghe];
+    if (nc) { m.them(nc); }
+    m.ket();
+  };
+
+  B.nghe_tranh = function (m, ctx) {
+    var menh = ctx.menh, quan = ctx.K.quan_loc || menh;
+    m.cung = quan;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    var a = tronDs(dsCT(ctx, quan, "nghe_tranh", 4), dsCT(ctx, menh, "nghe_tranh", 4), 6);
+    m.them("Nhóm việc “rút sức” là những việc đi ngược với chất của sao ở cung Quan Lộc (" + ctx.chuSao(quan, true) + ") và cung Mệnh (" + ctx.chuSao(menh, true) +
+      "). Bạn vẫn làm được, có khi còn làm tốt, nhưng mỗi ngày phải bỏ ra nhiều sức hơn người hợp với nó. Làm vài tháng thì chưa sao; làm nhiều năm thì dễ cạn.");
+    m.themDs(a, "ul", "Những kiểu việc nên cân nhắc kỹ");
+    m.them("Nếu đang làm một việc nằm trong nhóm này, bạn không cần bỏ ngay. Hãy xem phần nào của công việc rút sức nhất rồi đổi phần đó trước: xin đổi vai, chia lại việc, hoặc thêm một mảng hợp chất mình vào bên cạnh. Đổi từng phần thường nhẹ hơn đổi tất cả.");
+    m.ket();
+  };
+
+  B.phong_cach = function (m, ctx) {
+    var menh = ctx.menh, quan = ctx.K.quan_loc;
+    m.cung = menh;
+    m.moc = moc(m);
+    m.mo();
+    doanKhiaCanh(m, menh, "phong_cach_lam");
+    if (quan) {
+      m.them(AP_LUC[mucDiem(quan.diem)], { d: quan.diem });
+      var sat = saoTrongChi(ctx, LUC_SAT, [quan.chi]).slice(0, 2), cat = saoTrongChi(ctx, ["ta_phu", "huu_bat", "thien_khoi", "thien_viet", "van_xuong", "van_khuc"], [quan.chi]).slice(0, 2);
+      if (sat.length || cat.length) {
+        m.them("Nói riêng về cách phối hợp: " +
+          (cat.length ? "cung Quan Lộc có " + noiDs(cat.map(function (x) { return damSao(x.sao); })) + ", nên bạn làm việc nhóm khá thuận, dễ có người đỡ đúng lúc" : "") +
+          (cat.length && sat.length ? "; nhưng cũng có " : "") +
+          (sat.length ? (cat.length ? "" : "cung Quan Lộc có ") + noiDs(sat.map(function (x) { return damSao(x.sao); })) + ", nên lúc gấp bạn dễ nóng hoặc ôm việc về làm một mình" : "") +
+          ". Biết trước điều này, bạn có thể hẹn với đồng nghiệp một cách báo cho nhau khi ai đó sắp quá tải.");
+      }
+    }
+    m.ket();
+  };
+
+  B.lam_chu = function (m, ctx) {
+    var menh = ctx.menh, quan = ctx.K.quan_loc, tai = ctx.K.tai_bach;
+    m.cung = menh;
+    m.moc = moc(m);
+    m.mo();
+    doanKhiaCanh(m, menh, "lam_chu", { boHai: true });
+    var tp = ctx.tamPhuongChi(menh.chi), y = [];
+    var quyen = saoTrongChi(ctx, ["hoa_quyen"], tp)[0];
+    if (quyen) { y.push("**Hóa Quyền** (sao chủ về quyền quyết) nằm ở cung " + quyen.cung.ten + ", trong nhóm cung chiếu về Mệnh, nên bạn hợp vai được tự quyết, khó chịu khi phải làm theo mà không được hỏi ý"); }
+    var ta = saoTrongChi(ctx, ["ta_phu", "huu_bat"], tp);
+    if (ta.length) { y.push("có " + noiDs(ta.map(function (x) { return damSao(x.sao); })) + " (sao chủ về người giúp sức) hội về, nên bạn dễ tìm được cộng sự và hợp dựng đội hơn là làm một mình"); }
+    var kk = tai ? saoTrongChi(ctx, ["dia_khong", "dia_kiep"], [menh.chi, tai.chi]) : [];
+    if (kk.length) { y.push("có " + noiDs(kk.map(function (x) { return damSao(x.sao) + " ở cung " + x.cung.ten; })) + " (sao chủ về những cú hụt bất ngờ), nên chuyện bỏ vốn phải thử nhỏ trước, đừng dồn hết vào một lần"); }
+    if (y.length) { m.them("Nhìn thêm vào lá số: " + y.join("; ") + "."); }
+    if (quan && tai) {
+      m.them("So hai cung: Quan Lộc (công việc) " + quan.diem + " điểm, Tài Bạch (tiền bạc) " + tai.diem + " điểm. " +
+        (quan.diem > tai.diem ? "Công việc vững hơn đồng tiền, nên bạn hợp đi lên bằng chuyên môn và vị trí; nếu làm chủ, nên có một người giỏi lo chuyện tiền."
+          : quan.diem < tai.diem ? "Đồng tiền vững hơn công việc, nên bạn có khiếu nhìn ra chỗ sinh lời; nếu làm chủ, nên có một người giỏi lo phần vận hành hằng ngày."
+            : "Hai cung ngang nhau, nên làm thuê hay làm chủ bạn đều theo được; lựa chọn nằm ở chỗ bạn chịu được loại áp lực nào lâu hơn."));
+    }
+    var lc = LAM_CHU_CAU[ctx.quiz.nghe];
+    if (lc) { m.them(lc); }
+    m.ket();
+  };
+
+  B.moi_truong = function (m, ctx) {
+    var menh = ctx.menh, quan = ctx.K.quan_loc, di = ctx.K.thien_di, nb = ctx.K.no_boc;
+    m.cung = quan || menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    m.them(MOI_TRUONG_NHOM[ctx.nhomMenh()] || MOI_TRUONG_NHOM.linh_hoat);
+    if (di) {
+      m.them("Cung Thiên Di (cung về chuyện ra ngoài, đi xa) của bạn đạt " + di.diem + " điểm, so với " + menh.diem + " điểm của cung Mệnh. " +
+        (di.diem > menh.diem ? "Bên ngoài sáng hơn bên trong: bạn thường gặp may khi rời chỗ quen, đi làm xa, làm với khách và đối tác ở nơi khác. Đừng ngại những công việc phải di chuyển."
+          : di.diem < menh.diem ? "Bên trong vững hơn bên ngoài: bạn làm tốt nhất ở nơi quen người, quen việc. Mỗi lần đổi môi trường nên có thời gian làm quen, đừng đòi mình giỏi ngay từ tuần đầu."
+            : "Hai cung ngang nhau: ở gần hay đi xa bạn đều thích nghi được, nên cứ chọn theo công việc, không cần chọn theo nơi chốn."));
+    }
+    m.them(MOI_TRUONG_HANH[ctx.hanhMenh]);
+    if (nb) {
+      m.them("Cuối cùng là người làm cùng. Cung Nô Bộc (cung về đồng nghiệp, cộng sự) của bạn đạt " + nb.diem + " điểm" +
+        (nb.diem >= 57 ? ": bạn thường gặp đồng nghiệp tốt, nên chọn nơi làm theo đội ngũ là chọn đúng." : nb.diem >= 50 ? ": đồng nghiệp tốt xấu ngang nhau, nên hãy xem kỹ người sẽ làm trực tiếp với mình trước khi nhận việc." : ": chuyện người với người ở chỗ làm dễ tốn sức, nên ưu tiên nơi có quy định rõ, việc ai nấy làm, ít phải dựa vào tình cảm."));
+    }
+    m.ket();
+  };
+
+  B.no_boc = function (m, ctx) { mucCung(m, "no_boc", "no_boc"); };
+
+  B.hoc_van = function (m, ctx) {
+    var menh = ctx.menh, quan = ctx.K.quan_loc, pm = ctx.K.phu_mau;
+    m.cung = quan || menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    m.them(HOC_VAN[ctx.nhomMenh()] || HOC_VAN.linh_hoat);
+    var chis = ctx.tamPhuongChi(menh.chi);
+    if (quan) { ctx.tamPhuongChi(quan.chi).forEach(function (c) { if (chis.indexOf(c) < 0) { chis.push(c); } }); }
+    var vt = saoTrongChi(ctx, ["hoa_khoa", "van_xuong", "van_khuc", "thien_khoi", "thien_viet", "van_tinh", "thai_phu", "phong_cao", "quoc_an", "tau_thu", "bac_si"], chis).slice(0, 6);
+    if (vt.length) {
+      m.them("Trong Tử Vi, chuyện học hành thi cử đọc qua nhóm sao chủ về chữ nghĩa và bằng cấp. Quanh cung Mệnh và cung Quan Lộc của bạn có " + moTaViTri(vt, true, ctx) + ". " +
+        (vt.length >= 3 ? "Có từ ba sao loại này trở lên là dấu hiệu việc học giúp ích rõ cho đường nghề: bằng cấp, chứng chỉ hay một khóa học bài bản thường mở được cửa cho bạn."
+          : "Số sao loại này không nhiều, nên bằng cấp giúp bạn ở mức vừa phải; thứ đưa bạn đi xa hơn là tay nghề thật và kinh nghiệm tích lại."));
+    } else {
+      m.them("Quanh cung Mệnh và cung Quan Lộc của bạn không có sao lớn nào chủ về thi cử, bằng cấp. Điều đó không có nghĩa là học kém; nó chỉ gợi ý rằng đường của bạn đi bằng việc làm nhiều hơn bằng giấy tờ. Học qua thực hành, học từ người đi trước, học tới đâu dùng tới đó sẽ hợp hơn những năm đèn sách dài.");
+    }
+    if (pm) {
+      m.them("Cung Phụ Mẫu (cung về cha mẹ, thầy cô và giấy tờ) của bạn đạt " + pm.diem + " điểm. " +
+        (pm.diem >= 57 ? "Đây là mức có lực đỡ: bạn dễ gặp thầy tốt, chuyện hồ sơ, thi cử, giấy tờ thường suôn sẻ."
+          : pm.diem >= 50 ? "Đây là mức cân bằng: thầy cô và giấy tờ không cản mà cũng không nâng hẳn, phần lớn tùy công bạn bỏ ra."
+            : "Đây là mức có lực cản: chuyện hồ sơ, thi cử, thủ tục nên làm sớm và kiểm tra kỹ, đừng để sát hạn mới lo."));
+    }
+    m.ket();
+  };
+
+  B.quy_nhan = function (m, ctx) {
+    var quan = ctx.K.quan_loc;
+    m.cung = quan || ctx.menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    m.them("“Quý nhân” trong Tử Vi là cách gọi những người giúp mình đúng lúc. Lá số đánh dấu họ bằng một nhóm sao: **Thiên Khôi**, **Thiên Việt** (người trên nâng đỡ), **Tả Phù**, **Hữu Bật** (người ngang vai góp sức), cùng **Thiên Quan**, **Thiên Phúc**, **Ân Quang**, **Thiên Quý** (những may mắn đến từ lòng tốt). Sao đóng ở cung nào thì người giúp thường đến từ mảng đời ấy.");
+    var ds = saoTrongChi(ctx, ["thien_khoi", "thien_viet", "ta_phu", "huu_bat", "thien_quan", "thien_phuc", "an_quang", "thien_quy"], MUOI_HAI);
+    var theo = {}, nhom = [];
+    ds.forEach(function (x) {
+      if (!theo[x.cung.key]) { theo[x.cung.key] = { cung: x.cung, sao: [] }; nhom.push(theo[x.cung.key]); }
+      theo[x.cung.key].sao.push(x.sao);
+    });
+    nhom.sort(function (a, b) { return (b.sao.length - a.sao.length) || (CUNG_KEYS.indexOf(a.cung.key) - CUNG_KEYS.indexOf(b.cung.key)); });
+    if (nhom.length) {
+      m.themDs(nhom.slice(0, 5).map(function (x) {
+        return noiDs(x.sao.map(damSao)) + " ở cung " + x.cung.ten + ": người giúp thường là " + (CUNG_NGUOI[x.cung.key] || "người thuộc mảng đời này") + ".";
+      }), "ul", "Quý nhân trên lá số của bạn");
+    }
+    var tpq = quan ? ctx.tamPhuongChi(quan.chi) : [];
+    var gan = ds.filter(function (x) { return tpq.indexOf(x.cung.chi) >= 0; }).slice(0, 4);
+    m.them(gan.length
+      ? "Riêng với đường nghề, có " + noiDs(gan.map(function (x) { return damSao(x.sao); })) + " nằm trong nhóm cung chiếu về Quan Lộc. Nghĩa là trong công việc bạn hay gặp người chịu chỉ đường. Phần của bạn là làm việc tử tế đủ lâu để họ nhìn thấy, và dám mở lời nhờ khi cần."
+      : "Riêng với đường nghề, không có sao quý nhân lớn nào nằm trong nhóm cung chiếu về Quan Lộc. Nghĩa là bạn ít khi được nâng sẵn; đổi lại, chỗ đứng bạn có thường do chính tay mình làm ra. Hãy chủ động tìm người hướng dẫn thay vì chờ họ tự đến.");
+    m.ket();
+  };
+
+  B.thien_di = function (m, ctx) { mucCung(m, "thien_di", "thien_di"); };
+
+  B.sai_cho = function (m, ctx) {
+    var menh = ctx.menh, quan = ctx.K.quan_loc, nhom = ctx.nhomMenh();
+    m.cung = menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    m.them("Mỗi kiểu người có một kiểu “sai chỗ” riêng. Cung Mệnh của bạn " + ctx.coSaoDu(menh) + ", mang chất “" + ctx.tuKhoa(menh, 0) + "”" +
+      (quan ? ", còn cung Quan Lộc " + ctx.coSao(quan) : "") + ". Khi công việc không cho chất ấy chỗ dùng, cơ thể và tâm trạng thường báo trước cả lý trí. Với bạn, ba dấu hiệu dưới đây đáng để ý nhất.");
+    m.themDs(SAI_CHO[nhom] || SAI_CHO.linh_hoat, "ul", "Ba dấu hiệu thường gặp");
+    m.them("Thấy một dấu hiệu trong vài tuần thì chưa nói lên điều gì; ai cũng có lúc mệt. Thấy cả ba kéo dài quá ba tháng thì nên ngồi lại: đổi cách làm trước, đổi vị trí sau, và chỉ đổi nơi làm khi hai bước kia không ăn thua. Đổi việc lúc đang kiệt sức thường chỉ mang cái mệt cũ sang chỗ mới.");
+    if (ctx.quiz.chang === "ket_loi_cu") {
+      m.them("Bạn nói mình đang kẹt ở lối cũ. Hãy thử đặt ba dấu hiệu trên cạnh chỗ làm hiện tại: nếu khớp từ hai trở lên, cái kẹt ấy nhiều khả năng đến từ chỗ đứng, không phải từ năng lực của bạn.");
+    }
+    m.ket();
+  };
+
+  // Các chặng đại vận trong tuổi làm việc (18–70), kèm cờ "nằm trong tam phương cung Quan Lộc".
+  function changNghe(ctx) {
+    var quan = ctx.K.quan_loc, tp = quan ? ctx.tamPhuongChi(quan.chi) : [];
+    return ctx.dvList.filter(function (v) { return v.denTuoi >= 18 && v.tuTuoi <= 70; }).map(function (v) {
+      var c = ctx.cungTai(v.chi), d = so(v.diem) != null ? v.diem : (c ? c.diem : 50);
+      return { v: v, c: c, d: d, trong: tp.indexOf(m12(v.chi)) >= 0 };
+    }).filter(function (x) { return !!x.c; });
+  }
+  function viTriChang(ctx, v) {
+    if (ctx.tuoi > v.denTuoi) { return "da_qua"; }
+    if (ctx.tuoi >= v.tuTuoi) { return "dang_di"; }
+    return "sap_toi";
+  }
+
+  B.phat_quan = function (m, ctx) {
+    var quan = ctx.K.quan_loc;
+    m.cung = quan || ctx.menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    m.them("Đại vận là cách Tử Vi chia đời người thành từng chặng mười năm; mỗi chặng đi qua một cung (Phần VI nói kỹ hơn). Nghề thường lên tay khi chặng ấy đi qua cung Quan Lộc, hoặc qua một trong ba cung chiếu về nó là Mệnh, Tài Bạch và Phu Thê, và khi cung đó không bị nhiều sao cản.");
+    var tatCa = changNghe(ctx);
+    var theoDiem = function (a, b) { return (b.d - a.d) || (a.v.tuTuoi - b.v.tuTuoi); };
+    var ds = tatCa.filter(function (x) { return x.trong && x.d >= 50; }).sort(theoDiem).slice(0, 2);
+    var caoNhat = tatCa.slice().sort(theoDiem)[0];
+    var NHAN = { da_qua: "chặng này đã qua", dang_di: "bạn đang ở trong chặng này", sap_toi: "chặng này còn ở phía trước" };
+    var dong = function (x) {
+      return "Từ " + x.v.tuTuoi + " đến " + x.v.denTuoi + " tuổi (năm " + x.v.namTu + " đến " + x.v.namDen + "): đại vận qua cung " + x.c.ten + ", " + ctx.coSao(x.c) + ", " + x.d + " điểm; " + NHAN[viTriChang(ctx, x.v)] + ".";
+    };
+    if (ds.length) {
+      m.themDs(ds.map(dong), "ul", ds.length > 1 ? "Hai chặng thuận cho nghề" : "Chặng thuận cho nghề");
+    } else if (caoNhat) {
+      m.them("Trong tuổi làm việc, lá số của bạn không có chặng nào vừa đi qua nhóm cung chiếu về Quan Lộc vừa có điểm từ 50 trở lên. Nghề của bạn vì thế lên theo kiểu tích dần từng năm, ít có cú bật rõ; chặng dễ thở nhất tính theo điểm là chặng nêu dưới đây.");
+      m.themDs([dong(caoNhat)], "ul", "Chặng có điểm cao nhất");
+    }
+    if (ds.length && caoNhat && ds.indexOf(caoNhat) < 0 && caoNhat.d > ds[0].d) {
+      m.them("Ngoài ra, tính riêng theo điểm thì chặng cao nhất trong tuổi làm việc là từ " + caoNhat.v.tuTuoi + " đến " + caoNhat.v.denTuoi + " tuổi, qua cung " + caoNhat.c.ten + " (" + caoNhat.d +
+        " điểm). Chặng ấy thuận trước hết cho mảng " + ctx.mang(caoNhat.c.key) + "; công việc được hưởng theo, nhưng không phải là tâm điểm.");
+    }
+    var chon = ds.filter(function (x) { return viTriChang(ctx, x.v) === "dang_di"; })[0] ||
+      ds.filter(function (x) { return viTriChang(ctx, x.v) === "sap_toi"; }).sort(function (a, b) { return a.v.tuTuoi - b.v.tuTuoi; })[0] || ds[0] || caoNhat;
+    if (chon) {
+      var vt = viTriChang(ctx, chon.v);
+      m.them(vt === "dang_di" ? "Bạn đang ở ngay trong một chặng thuận cho nghề. Đây là lúc nên nhận việc lớn hơn sức một chút, nói rõ điều mình muốn với người có quyền quyết, và đừng để mấy năm này trôi qua trong một vị trí đứng yên."
+        : vt === "sap_toi" ? "Chặng thuận gần nhất còn cách hiện tại khoảng " + (chon.v.tuTuoi - ctx.tuoi) + " năm. Việc của bây giờ là chuẩn bị: học cho vững một nghề, giữ sức, và dựng sẵn những mối quan hệ tử tế. Chặng thuận chỉ đẩy được người đã có sẵn đồ nghề trong tay."
+          : "Các chặng thuận cho nghề đã ở phía sau. Điều đó không có nghĩa nghề hết đường lên: tay nghề, uy tín và những người bạn từng dìu dắt giờ là vốn. Các chặng sau hợp với việc làm ít mà sâu, truyền nghề, hoặc đứng sau góp ý.");
+    } else {
+      m.them("Lá số chưa đủ dữ kiện về các chặng đại vận để chỉ ra khoảng tuổi cụ thể. Bạn có thể xem bản đồ các chặng ở Phần VI: chặng nào có điểm cao và đi qua cung Quan Lộc, Mệnh hay Tài Bạch thì đó là lúc nghề dễ lên.");
+    }
+    m.ket();
+    m.visual = { type: "duongvan", data: duongVanData(ctx).filter(function (v) { return v.tuTuoi <= 84; }) };
+  };
+
+  B.viec_nghe = function (m, ctx) {
+    var menh = ctx.menh, quan = ctx.K.quan_loc, tai = ctx.K.tai_bach, nhom = ctx.nhomMenh();
+    m.cung = quan || menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    m.them("Ba việc dưới đây rút từ ba chỗ trên lá số: chất của bạn (cung Mệnh " + ctx.coSaoDu(menh) + "), góc yếu nhất trong bộ ba Mệnh – Quan Lộc – Tài Bạch, và chặng mười năm bạn đang đi.");
+    var viec = [VIEC_NGHE_NHOM[nhom] || VIEC_NGHE_NHOM.linh_hoat];
+    var bo = [menh, quan, tai].filter(laDT).sort(function (a, b) { return a.diem - b.diem; });
+    var yeu = bo[0] ? bo[0].key : "menh";
+    viec.push(yeu === "quan_loc" ? "Chọn một kỹ năng nghề cốt lõi và luyện nó đều đặn trong sáu tháng. Cung Quan Lộc là góc cần gia cố nhất của bạn, và tay nghề vững là thứ gia cố tốt nhất."
+      : yeu === "tai_bach" ? "Tách chuyện tiền khỏi chuyện nghề: định một mức thu nhập đủ sống và giữ quỹ dự phòng ba đến sáu tháng. Cung Tài Bạch là góc yếu nhất, nên đừng để mình phải chọn việc chỉ vì đang cần tiền."
+        : "Dành mỗi tuần một buổi cho chính mình: ngủ đủ, vận động, học một thứ không vì công việc. Cung Mệnh là góc cần chăm nhất trong bộ ba, mà người mệt thì nghề nào cũng thành nặng.");
+    var dv = ctx.dv, d = dv ? (so(dv.diem) != null ? dv.diem : 50) : 50;
+    var kh = dv ? "Chặng mười năm hiện tại (" + dv.tuTuoi + " đến " + dv.denTuoi + " tuổi) " : "Chặng hiện tại ";
+    viec.push(d >= 57 ? kh + "đang thuận: hãy nhận việc lớn hơn sức một chút và nói rõ điều mình muốn với người có quyền quyết."
+      : d >= 50 ? kh + "không thuận hẳn cũng không cản hẳn: chọn một hướng và giữ nó ít nhất hai năm, đừng đổi hướng mỗi lần thấy chán."
+        : kh + "có lực cản: ưu tiên học nghề và giữ chỗ đứng cho vững, hoãn những cú nhảy lớn tới khi có sẵn chỗ đáp.");
+    m.themDs(viec, "ol", "Ba việc cho công việc");
+    m.ket();
+  };
+
+  /* =====================================================================
+     11. NĂM VÀ VIỆC LỚN (dùng chung cho các ma trận năm × việc)
+     ===================================================================== */
+  NC.nam8 = function () {
+    var a = [];
+    for (var i = 0; i < 8; i++) { a.push(this.namXem + i); }
+    return a;
+  };
+  function namCC(ctx, y) { return y + " (" + canChiNam(ctx, y) + ")"; }
+  function dsNam(ctx, a) { return noiDs(a.map(function (y) { return String(y); })); }
+  // Đếm sao lưu (theo danh sách key) có mặt ở các chi cho trước trong một năm.
+  function saoLuuTai(L, chis, keys) {
+    var n = 0, da = {};
+    chis.forEach(function (c) {
+      c = m12(c);
+      if (da[c]) { return; }
+      da[c] = 1;
+      mang(mang(L.sao)[c]).forEach(function (s) { if (s && keys.indexOf(s.key) >= 0) { n++; } });
+    });
+    return n;
+  }
+  // cung: cung chủ việc (cung đầu là cung chính); w: điểm cộng khi tiểu hạn rơi đúng cung chủ việc.
+  var VIEC = {
+    cuoi: { ten: "Cưới hỏi", cung: ["phu_the"], w: 2, sao: ["luu_hong_loan", "luu_thien_hy", "luu_dao_hoa"], tuoiMin: 20 },
+    gap_go: { ten: "Gặp gỡ, tìm hiểu", cung: ["phu_the", "thien_di", "no_boc", "menh"], w: 1, sao: ["luu_dao_hoa", "luu_hong_loan", "luu_thien_hy"], tuoiMin: 16 },
+    mua_nha: { ten: "Mua nhà đất", cung: ["dien_trach", "tai_bach"], w: 2, sao: ["luu_loc_ton", "luu_hoa_loc"], tuoiMin: 20 },
+    sua_nha: { ten: "Sửa sang, dọn về", cung: ["dien_trach"], w: 1, sao: ["luu_loc_ton", "luu_thien_khoi", "luu_thien_viet"], tuoiMin: 20 },
+    doi_viec: { ten: "Đổi việc", cung: ["quan_loc", "thien_di", "menh"], w: 1, sao: ["luu_thien_ma", "luu_hoa_quyen", "luu_hoa_khoa"], tuoiMin: 17 },
+    mo_rong: { ten: "Mở rộng làm ăn", cung: ["quan_loc", "tai_bach"], w: 2, sao: ["luu_hoa_loc", "luu_hoa_quyen", "luu_loc_ton"], tuoiMin: 20 }
+  };
+  /* Mức thuận của một việc trong một năm: 2 = thuận rõ, 1 = được, 0 = nên giữ.
+     Công thức tự định, ổn định (cùng lá số, cùng năm → cùng kết quả):
+       + w  nếu tiểu hạn rơi đúng một cung chủ việc; nếu không thì +1 khi cung chủ việc chính nằm trong tam phương tiểu hạn;
+       + 1  cho mỗi sao lưu hợp việc trong tam phương tiểu hạn (tối đa 2);
+       + 1  nếu điểm năm ≥ 57;  − 1 nếu điểm năm ≤ 36;
+       − 1  nếu Lưu Hóa Kỵ đóng ở cung tiểu hạn hoặc cung chủ việc chính.
+     Tổng ≥ 3 → 2; ≥ 1 → 1; còn lại 0. Chưa tới tuổi tối thiểu của việc → 0. */
+  function mucViec(ctx, kv, nam) {
+    var V = VIEC[kv], L = ctx.luu(nam);
+    if (!V || !L || so(L.tieuHanChi) == null) { return null; }
+    var tuoi = so(L.tuoi) != null ? L.tuoi : nam - ctx.namAm + 1;
+    if (tuoi < V.tuoiMin) { return 0; }
+    var th = m12(L.tieuHanChi), cth = ctx.cungTai(th), tp = ctx.tamPhuongChi(th), chu = ctx.K[V.cung[0]];
+    var s = 0, d = so(L.diem) != null ? L.diem : 50;
+    if (cth && V.cung.indexOf(cth.key) >= 0) { s += V.w; }
+    else if (chu && tp.indexOf(chu.chi) >= 0) { s += 1; }
+    s += Math.min(2, saoLuuTai(L, tp, V.sao));
+    if (d >= 57) { s += 1; } else if (d <= 36) { s -= 1; }
+    if (saoLuuTai(L, [th].concat(chu ? [chu.chi] : []), ["luu_hoa_ky"])) { s -= 1; }
+    return s >= 3 ? 2 : (s >= 1 ? 1 : 0);
+  }
+  function maTranData(ctx, dsViec) {
+    var nam = ctx.nam8();
+    return {
+      nam: nam,
+      viec: dsViec.map(function (k) { return VIEC[k].ten; }),
+      o: dsViec.map(function (k) { return nam.map(function (y) { var v = mucViec(ctx, k, y); return v == null ? 0 : v; }); })
+    };
+  }
+  // Người còn nhỏ tuổi: các việc lớn chưa tới lúc, bảng chỉ để tham khảo.
+  function ghiChuNho(m, ctx, viec) {
+    if (ctx.tuoi + 7 >= 20) { return false; }
+    m.them("Năm " + ctx.namXem + " bạn mới " + ctx.tuoi + " tuổi (tuổi âm), nên trong tám năm tới chuyện " + viec + " chưa tới lúc; bảng để trống là vì vậy. Khi lớn hơn, hãy lập lại lá số với năm xem mới để thấy những năm thuận của mình.");
+    return true;
+  }
+  function namTheoMuc(mt, hang) {
+    var r = { ro: [], duoc: [], giu: [] };
+    mang(mt.o[hang]).forEach(function (v, i) { (v === 2 ? r.ro : v === 1 ? r.duoc : r.giu).push(mt.nam[i]); });
+    return r;
+  }
+  // Kết luận cho một việc: gắn câu "Năm này hợp…/chưa…" của ND.viecNam vào đúng những năm cụ thể.
+  function ketLuanViec(m, ctx, k, r) {
+    var V = lay(ctx.ND, "viecNam." + k) || {};
+    function ghep(nam, cau) {
+      cau = str(cau);
+      if (!nam.length || !/^Năm này /.test(cau)) { return ""; }
+      return "Năm " + dsNam(ctx, nam) + " " + cau.replace(/^Năm này /, "");
+    }
+    var a = ghep(r.ro, V.hop), b = ghep(r.giu, V.chua);
+    if (a || b) { return m.them((a + " " + b).trim(), null, "viecNam|" + k + "|kl"); }
+    return false;
+  }
+  function cauNamViec(ctx, ten, r) {
+    if (r.ro.length) { return "**" + ten + "**: thuận rõ vào năm " + dsNam(ctx, r.ro) + (r.duoc.length ? "; ở mức được vào năm " + dsNam(ctx, r.duoc) : "") + "."; }
+    if (r.duoc.length) { return "**" + ten + "**: không có năm nào nổi hẳn lên; ở mức được là năm " + dsNam(ctx, r.duoc) + "."; }
+    return "**" + ten + "**: tám năm tới chưa có năm thuận rõ, nên làm chậm và chuẩn bị kỹ hơn thường lệ.";
+  }
+
+  /* =====================================================================
+     12. BỘ DỰNG TỪNG MỤC — PHẦN III: TÀI LỘC
+     ===================================================================== */
+  var KIEM = {
+    cao: "Cung Tài Bạch (cung về tiền bạc) đạt {d} điểm, nhiều sao đỡ: tiền đến với bạn khá dễ, có giai đoạn đến nhanh và đến từ nhiều phía.",
+    vua: "Cung Tài Bạch (cung về tiền bạc) đạt {d} điểm, ở mức cân bằng: tiền đến đều theo công sức, ít khi tự nhiên mà có, cũng ít khi tự nhiên mà mất.",
+    thap: "Cung Tài Bạch (cung về tiền bạc) đạt {d} điểm, sao cản nhiều hơn sao đỡ: tiền đến chậm hơn công bạn bỏ ra, và hay có đoạn hụt giữa chừng."
+  };
+  var GIU = {
+    cao: "Cung Điền Trạch (cung về nhà cửa và của để dành) đạt {d} điểm: cái kho của bạn kín, tiền đã vào thì dễ ở lại và dễ thành tài sản.",
+    vua: "Cung Điền Trạch (cung về nhà cửa và của để dành) đạt {d} điểm: cái kho giữ được ở mức vừa, giữ hay không phần lớn do thói quen của bạn.",
+    thap: "Cung Điền Trạch (cung về nhà cửa và của để dành) đạt {d} điểm: cái kho hơi hở, tiền vào rồi dễ đi tiếp nếu không có một cách giữ cụ thể."
+  };
+  var NGUONG_DU = {
+    cam_lai: "Với bạn, “đủ” thường gắn với sự vững vàng và thể diện: một mái nhà đàng hoàng, một khoản dự phòng dày, và cảm giác mình lo được cho những người trông vào mình. Bạn ít khi thấy đủ khi còn phải nhờ ai về tiền.",
+    xung_pha: "Với bạn, “đủ” thường gắn với tự do hành động: có tiền để nói “không” với việc mình không muốn làm, và để bắt đầu lại nếu cần. Con số cụ thể ít quan trọng hơn cảm giác không bị ai trói tay.",
+    muu_tri: "Với bạn, “đủ” thường gắn với sự an tâm đã được tính trước: biết rõ mỗi tháng cần bao nhiêu, quỹ dự phòng được mấy tháng, về già sống bằng gì. Khi các con số ấy rõ ràng, bạn mới thật sự ngủ ngon.",
+    toa_sang: "Với bạn, “đủ” thường gắn với một đời sống đẹp và rộng rãi: ăn ngon, đi đây đó, cho được người mình thương. Vì cái đủ này dễ nới ra theo thu nhập, bạn cần tự đặt một mức trần cho chi tiêu.",
+    em_diu: "Với bạn, “đủ” thường gắn với sự yên ổn: nhà cửa ấm cúng, người thân khỏe mạnh, không phải lo từng bữa. Bạn không cần quá nhiều, nhưng rất cần đều; thu nhập thất thường làm bạn mệt hơn thu nhập thấp.",
+    linh_hoat: "Với bạn, “đủ” hay đổi theo người bạn đang sống cùng và nơi bạn đang ở. Vì vậy nên tự viết ra con số của riêng mình, để khỏi lấy cái đủ của người khác làm thước đo."
+  };
+  var VIEC_TIEN_NHOM = {
+    cam_lai: "Tách hẳn tiền của mình với tiền lo cho người khác; giúp ai thì định trước mức giúp, đừng để thể diện quyết thay ví.",
+    xung_pha: "Đặt quy tắc chờ một ngày trước mọi khoản chi lớn; quyết nhanh là thế mạnh của bạn trong công việc, nhưng lại là chỗ hở trong chuyện tiền.",
+    muu_tri: "Chọn một cách để dành đơn giản rồi để nó tự chạy; đừng đổi cách mỗi lần đọc được một ý hay hơn.",
+    toa_sang: "Định một khoản “tiêu cho vui” cố định mỗi tháng và chỉ tiêu trong khoản ấy; vui có ngân sách thì vui được lâu.",
+    em_diu: "Tập nói “để mình xem lại đã” khi có người hỏi vay hoặc rủ góp vốn; cả nể là cửa tiền ra lớn nhất của bạn.",
+    linh_hoat: "Tự viết kế hoạch tiền của riêng mình và xem lại mỗi quý; đừng để cách tiêu của người quanh mình thành cách tiêu của bạn."
+  };
+
+  B.tai_bach = function (m, ctx) { mucCung(m, "tai_bach", "tai"); };
+
+  B.tien_vao = function (m, ctx) {
+    var tai = ctx.K.tai_bach || ctx.menh;
+    m.cung = tai;
+    m.moc = moc(m);
+    m.mo();
+    doanKhiaCanh(m, tai, "tien_vao");
+    var tp = ctx.tamPhuongChi(tai.chi);
+    var loc = saoTrongChi(ctx, ["hoa_loc", "loc_ton", "thien_ma", "hoa_quyen", "thien_khoi", "thien_viet"], tp).slice(0, 5);
+    if (loc.length) {
+      m.them("Nhìn rộng ra nhóm cung chiếu về Tài Bạch (gồm Tài Bạch, Mệnh, Quan Lộc và Phúc Đức), các sao mang lộc đến gồm " + moTaViTri(loc, true, ctx) +
+        ". Sao nằm ở cung nào thì tiền dễ vào qua cửa ấy: ở Quan Lộc là qua công việc chính, ở Mệnh là qua chính tài riêng của bạn, ở Phúc Đức là qua phúc nhà và những mối duyên lâu năm.");
+    } else {
+      m.them("Nhóm cung chiếu về Tài Bạch (gồm Tài Bạch, Mệnh, Quan Lộc và Phúc Đức) không có sao lộc lớn nào hội về. Tiền của bạn vì thế ít đến bằng may mắn; nó đến bằng công sức và sự đều tay. Điểm hay là thứ kiếm được theo cách này thường bền và ít ai tranh.");
+    }
+    m.ket();
+  };
+
+  B.tien_ra = function (m, ctx) {
+    var tai = ctx.K.tai_bach || ctx.menh, menh = ctx.menh;
+    m.cung = menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    doanKhiaCanh(m, tai, "tien_ra");
+    var chis = [tai.chi, menh.chi];
+    if (ctx.K.dien_trach) { chis.push(ctx.K.dien_trach.chi); }
+    var hao = saoTrongChi(ctx, ["dia_khong", "dia_kiep", "dai_hao", "tieu_hao", "hoa_ky", "pha_toai", "thien_khong", "kinh_duong", "da_la"], chis).slice(0, 5);
+    if (hao.length) {
+      m.them("Về phía sao, ba cung liên quan trực tiếp tới túi tiền (Tài Bạch, Mệnh, Điền Trạch) có " + moTaViTri(hao, true, ctx) +
+        ". Đây là nhóm sao làm tiền dễ lọt: có sao khiến bạn chi theo hứng, có sao khiến bạn hụt vì tin người hoặc vì một kế hoạch chưa chín. Chúng không làm bạn nghèo đi; chúng chỉ cho biết khe hở nằm ở đâu để bịt trước.");
+    } else {
+      m.them("Ba cung liên quan trực tiếp tới túi tiền (Tài Bạch, Mệnh, Điền Trạch) của bạn không có sao hao tán lớn. Tiền của bạn vì thế ít khi mất vì sự cố; nếu có hao, thường là hao dần qua những khoản nhỏ lặp lại mà bạn không để ý.");
+    }
+    m.ket();
+  };
+
+  B.loc = function (m, ctx) {
+    var menh = ctx.menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    var lt = ctx.saoTrenLaSo("loc_ton"), th = tuHoaData(ctx), hl = th.loc;
+    var cHL = hl ? ctx.cungTai(hl.chi) : null;
+    m.them("Lá số có hai ngôi sao lộc chính. **Lộc Tồn** là lộc để dành: đến chậm, giữ được lâu. **Hóa Lộc** là lộc chảy: đến theo cơ hội, theo người, và cần được dùng thì mới sinh thêm. " +
+      (lt ? "Trên lá số của bạn, Lộc Tồn đóng ở cung " + lt.cung.ten + " (" + lt.cung.chiTen + ")" : "Trên lá số của bạn") +
+      (cHL ? (lt ? ", còn Hóa Lộc" : ", Hóa Lộc") + " đi theo sao **" + hl.sao + "** vào cung " + cHL.ten + " (" + cHL.chiTen + ")" : "") + ".");
+    if (lt) {
+      var ndL = ctx.pt("loc_ton");
+      if (ndL) { m.them(ndL.chung, { cung: lt.cung.ten }, "pt|loc_ton|chung|" + lt.cung.chi); }
+    }
+    if (cHL) { m.them(lay(ctx.ND, "tuHoaCung.loc." + cHL.key), { cung: cHL.ten }, "thc|loc|" + cHL.key); }
+    var tpM = ctx.tamPhuongChi(menh.chi), y = [];
+    if (lt && tpM.indexOf(lt.cung.chi) >= 0) { y.push("Lộc Tồn nằm trong nhóm cung chiếu về Mệnh, nên bạn có khiếu giữ của"); }
+    if (cHL && tpM.indexOf(cHL.chi) >= 0) { y.push("Hóa Lộc nằm trong nhóm cung chiếu về Mệnh, nên cơ hội kiếm tiền hay tự tìm đến bạn"); }
+    if (lt && cHL && (lt.cung.chi === cHL.chi || ctx.tamPhuongChi(lt.cung.chi).indexOf(cHL.chi) >= 0)) { y.push("hai sao lộc gặp nhau (cùng cung hoặc chiếu nhau), người xưa gọi là thế song lộc: nguồn thu dễ có hai lớp, một lớp đều và một lớp theo dịp"); }
+    var ma = ctx.saoTrenLaSo("thien_ma");
+    if (ma && ((lt && ctx.tamPhuongChi(lt.cung.chi).indexOf(ma.cung.chi) >= 0) || (cHL && ctx.tamPhuongChi(cHL.chi).indexOf(ma.cung.chi) >= 0))) {
+      y.push("**Thiên Mã** (sao chủ về đi lại, xoay chuyển) gặp sao lộc, nên tiền của bạn hay đến khi bạn chịu di chuyển, đổi chỗ, mở rộng địa bàn");
+    }
+    m.them(y.length ? "Đọc kỹ hơn: " + y.join("; ") + "." : "Hai sao lộc của bạn không nằm trong nhóm cung chiếu về Mệnh, nên lộc đến qua mảng đời mà chúng đóng nhiều hơn là qua bản thân bạn. Cách dùng là đầu tư công sức vào đúng mảng ấy, thay vì chờ lộc tự tìm tới.");
+    m.ket();
+  };
+
+  B.toc_do = function (m, ctx) {
+    var tai = ctx.K.tai_bach, dien = ctx.K.dien_trach;
+    m.cung = tai || ctx.menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    if (tai && dien) {
+      m.them(KIEM[mucDiem(tai.diem)], { d: tai.diem });
+      m.them(GIU[mucDiem(dien.diem)], { d: dien.diem });
+      m.them(tai.diem > dien.diem ? "Nhìn chung, bạn kiếm giỏi hơn giữ. Việc cần làm không phải là kiếm thêm, mà là dựng một “cái kho”: ngay khi nhận thu nhập, tự động chuyển một phần sang nơi khó rút."
+        : tai.diem < dien.diem ? "Nhìn chung, bạn giữ giỏi hơn kiếm. Đây là thế vững: đi chậm mà không lùi. Việc cần làm là mở thêm nguồn thu, vì kho tốt mà ít nước chảy vào thì cũng lâu đầy."
+          : tai.diem < 50 ? "Hai cung cùng ở mức có lực cản: kiếm đã chậm mà giữ cũng không dễ. Với thế này, thứ quan trọng nhất là sự đều đặn: một nguồn thu chính ổn định và một khoản để dành tự động, dù nhỏ. Đi đều thì vẫn tới."
+            : tai.diem >= 57 ? "Hai cung cùng vững: bạn kiếm được và giữ được. Việc còn lại là đừng để sự thuận ấy làm mình chủ quan với những khoản lớn."
+              : "Hai cung ngang nhau, nên tốc độ kiếm và sức giữ của bạn khá cân. Chỉ cần tránh quyết định lớn về tiền trong lúc đang vội hoặc đang vui quá.");
+      m.them("Cung Tài Bạch của bạn " + ctx.coSaoDu(tai) + ", cung Điền Trạch " + ctx.coSaoDu(dien) + ". Chính tinh cho biết kiểu kiếm và kiểu giữ; còn điểm cung cho biết đường đi êm hay gập ghềnh. Hai thứ ấy cần đọc cùng nhau, đừng chỉ nhìn một con số.");
+    }
+    m.ket();
+  };
+
+  B.mao_hiem = function (m, ctx) {
+    var menh = ctx.menh, tai = ctx.K.tai_bach;
+    m.cung = menh;
+    m.moc = moc(m);
+    m.mo();
+    doanKhiaCanh(m, menh, "mao_hiem", { boHai: true });
+    if (tai) {
+      var kk = saoTrongChi(ctx, ["dia_khong", "dia_kiep"], ctx.tamPhuongChi(tai.chi));
+      if (kk.length) {
+        m.them("Có " + noiDs(kk.map(function (x) { return damSao(x.sao) + " ở cung " + x.cung.ten; })) + " chiếu vào cung Tài Bạch. Hai sao Không, Kiếp chủ về những cú hụt bất ngờ, nên với khoản nào mang tính đặt cược, bạn chỉ nên dùng số tiền mà mất đi cũng không ảnh hưởng tới sinh hoạt.");
+      } else if (tai.diem >= 57) {
+        m.them("Cung Tài Bạch của bạn khá vững (" + tai.diem + " điểm) và không bị hai sao Không, Kiếp chiếu vào. Bạn chịu được rủi ro ở mức vừa, miễn là hiểu rõ thứ mình bỏ tiền vào và không vay để đặt cược.");
+      } else {
+        m.them("Cung Tài Bạch của bạn ở mức " + tai.diem + " điểm. Không có sao hụt lớn chiếu vào, nhưng nền cũng chưa dày, nên phần mạo hiểm nên giữ nhỏ và chỉ tăng dần khi đã có quỹ dự phòng.");
+      }
+    }
+    m.them("Một cách đặt giới hạn dễ làm: chia tiền thành ba phần là phần để sống, phần để dành và phần để thử. Chỉ phần thứ ba mới được mang đi mạo hiểm; mất hết thì dừng, không lấy từ hai phần kia bù vào.");
+    m.ket();
+  };
+
+  B.dien_trach = function (m, ctx) { mucCung(m, "dien_trach", "dien_trach"); };
+
+  B.an_cu = function (m, ctx) {
+    var dien = ctx.K.dien_trach;
+    m.cung = dien || ctx.menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    var mt = maTranData(ctx, ["mua_nha", "sua_nha"]);
+    m.them(lay(ctx.ND, "viecNam.mua_nha.tieuChi"), null, "viecNam|mua_nha|tieuChi");
+    var r = namTheoMuc(mt, 0), r2 = namTheoMuc(mt, 1);
+    if (!ghiChuNho(m, ctx, "mua nhà, sửa nhà")) {
+      m.them("Áp vào tám năm tới của bạn (từ " + mt.nam[0] + " đến " + mt.nam[7] + "). " + cauNamViec(ctx, "Mua nhà đất", r) + " " + cauNamViec(ctx, "Sửa sang, dọn về", r2));
+      ketLuanViec(m, ctx, "mua_nha", r);
+    }
+    if (dien) {
+      m.them("Cung Điền Trạch của bạn đạt " + dien.diem + " điểm" + (dien.triet || dien.tuan ? " và nằm dưới " + (dien.triet ? "Triệt" : "Tuần") + ", nên chuyện nhà cửa thường đến muộn hơn người khác một nhịp" : "") +
+        ". " + (dien.diem >= 57 ? "Nền nhà cửa khá tốt: khi đã đủ tiền và đúng năm, bạn có thể quyết nhanh." : dien.diem >= 50 ? "Nền nhà cửa ở mức cân bằng: mua được, nhưng nên xem kỹ giấy tờ và đừng vay quá sức trả." : "Nền nhà cửa có lực cản: nên mua vừa sức, ưu tiên giấy tờ sạch, và nhờ người rành việc đi cùng."));
+    }
+    m.ket();
+    m.visual = { type: "matran", data: mt };
+  };
+
+  B.nguong_du = function (m, ctx) {
+    var phuc = ctx.K.phuc_duc, tai = ctx.K.tai_bach;
+    m.cung = ctx.menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    m.them(NGUONG_DU[ctx.nhomMenh()] || NGUONG_DU.linh_hoat);
+    if (phuc && tai) {
+      m.them("Cung Phúc Đức (cung về sự an trong lòng) của bạn đạt " + phuc.diem + " điểm, cung Tài Bạch đạt " + tai.diem + " điểm. " +
+        (phuc.diem > tai.diem ? "Lòng bạn dễ an hơn túi bạn dễ đầy: bạn thường thấy đủ sớm hơn người khác, và đó là một cái phúc. Chỉ cần đừng vì dễ bằng lòng mà bỏ qua việc dành dụm cho lúc về già."
+          : phuc.diem < tai.diem ? "Túi bạn dễ đầy hơn lòng bạn dễ an: kiếm được rồi vẫn hay thấy thiếu. Với bạn, tự đặt một con số “đủ” cụ thể và ăn mừng khi chạm tới nó là việc đáng làm."
+            : "Hai cung ngang nhau: cái đủ trong lòng và cái đủ trong túi của bạn đi cùng nhịp, kiếm được tới đâu thường thấy yên tới đó."));
+    }
+    m.them("Hãy thử viết ra ba con số: tiền cần mỗi tháng để sống thoải mái, quỹ dự phòng cho sáu tháng, và khoản để dành cho mười năm tới. Ba con số ấy cộng lại chính là ngưỡng đủ của bạn ở giai đoạn này. Qua mỗi chặng đời, hãy viết lại một lần.");
+    m.ket();
+  };
+
+  B.viec_tien = function (m, ctx) {
+    var tai = ctx.K.tai_bach, dien = ctx.K.dien_trach, menh = ctx.menh;
+    m.cung = tai || menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    m.them("Ba việc dưới đây rút từ ba chỗ: thói quen tiền bạc đi kèm tính cách của bạn, khe hở lớn nhất quanh cung Tài Bạch, và độ kín của cung Điền Trạch (cái kho).");
+    var viec = [VIEC_TIEN_NHOM[ctx.nhomMenh()] || VIEC_TIEN_NHOM.linh_hoat];
+    var chis = [menh.chi].concat(tai ? ctx.tamPhuongChi(tai.chi) : []);
+    if (saoTrongChi(ctx, ["dia_khong", "dia_kiep"], chis).length) {
+      viec.push("Trước mỗi khoản đầu tư, góp vốn hay cho vay lớn, chờ đủ bảy ngày và hỏi ý một người không có lợi ích trong đó; lá số của bạn có sao Không, Kiếp gần cung Tài Bạch, nên cần một lớp phanh.");
+    } else if (saoTrongChi(ctx, ["dai_hao", "tieu_hao", "pha_toai"], chis).length) {
+      viec.push("Ghi lại mọi khoản chi trong ba tháng để thấy tiền rỉ đi ở đâu, rồi bịt hai khe lớn nhất; lá số của bạn có sao hao gần cung Tài Bạch, nên tiền hay đi qua những khoản nhỏ.");
+    } else {
+      viec.push("Giữ một quỹ dự phòng đủ ba đến sáu tháng chi tiêu ở nơi rút được ngay nhưng không tiện tiêu; có quỹ này, mọi quyết định khác về tiền đều nhẹ đi.");
+    }
+    viec.push(dien && dien.diem < 50 ? "Mỗi lần nhận thu nhập, chuyển ngay một phần cố định sang tài khoản khác trước khi tiêu; cung Điền Trạch của bạn cần một cái kho có khóa."
+      : "Chuyển dần tiền để dành thành thứ có giá trị lâu dài như nhà đất, học vấn hay một nghề tay trái; cung Điền Trạch của bạn giữ được của, nên đừng để tiền nằm yên quá lâu.");
+    m.themDs(viec, "ol", "Ba việc cho chuyện tiền");
+    m.ket();
+  };
+
+  /* =====================================================================
+     13. BỘ DỰNG TỪNG MỤC — PHẦN IV: NHÂN HÒA
+     ===================================================================== */
+  var BAN_DOI_HANH = {
+    "Kim": "Sao này thuộc hành Kim, nên người hợp với bạn thường gọn gàng, rõ ràng, trọng lời hứa; họ ít nói lời ngọt nhưng làm được việc mình nhận.",
+    "Mộc": "Sao này thuộc hành Mộc, nên người hợp với bạn thường hiền, ham học, có chí tiến lên; họ lớn dần theo năm tháng và thích cùng bạn vun một thứ gì đó.",
+    "Thủy": "Sao này thuộc hành Thủy, nên người hợp với bạn thường mềm mỏng, khéo ăn nói, nhiều cảm xúc; họ dễ hiểu ý bạn, nhưng tâm trạng cũng lên xuống nhiều hơn.",
+    "Hỏa": "Sao này thuộc hành Hỏa, nên người hợp với bạn thường nhiệt tình, thẳng tính, nóng mà mau nguội; ở cạnh họ ít khi buồn, nhưng hai người cần học cách cãi nhau cho tử tế.",
+    "Thổ": "Sao này thuộc hành Thổ, nên người hợp với bạn thường điềm đạm, vững vàng, lo được việc nhà; họ không lãng mạn nhiều, nhưng là chỗ dựa đáng tin."
+  };
+  var BAN_DOI_NHOM = {
+    cam_lai: "Trong đời bạn, người ấy thường giữ vai người sắp xếp: lo toan, quyết việc lớn trong nhà. Bạn được nhờ nhiều; đổi lại, hãy chừa cho họ phần được tôn trọng và được hỏi ý.",
+    xung_pha: "Trong đời bạn, người ấy thường giữ vai người mở đường: dám làm, dám đổi, kéo bạn ra khỏi chỗ quen. Sống cùng họ không nhàn, nhưng ít khi đứng yên một chỗ.",
+    muu_tri: "Trong đời bạn, người ấy thường giữ vai người bàn bạc: nghĩ kỹ, hay góp ý, thích nói chuyện cho ra lẽ. Bạn có một người để hỏi, và cũng có một người hay hỏi lại.",
+    toa_sang: "Trong đời bạn, người ấy thường giữ vai người mang không khí: vui, có sức hút, nhiều bạn bè. Điều cần là hai người thống nhất sớm về ranh giới với bên ngoài.",
+    em_diu: "Trong đời bạn, người ấy thường giữ vai người giữ lửa ấm: nhẹ nhàng, chăm chút, và cần được quan tâm lại. Họ ít đòi hỏi bằng lời, nên bạn phải tinh ý hơn một chút.",
+    linh_hoat: "Cung này không có chính tinh, nên chân dung người ấy không đóng khung sẵn: họ là người thế nào tùy nhiều vào lúc hai người gặp nhau và cách hai người cùng lớn lên."
+  };
+  var DUYEN_CAU = {
+    le_bong: "Bạn đang lẻ bóng: những năm được đánh dấu là lúc nên ra ngoài nhiều hơn, nhận lời mời, để người khác có dịp gặp bạn.",
+    co_doi: "Bạn đang có đôi: những năm được đánh dấu là lúc thuận để hai người tính bước kế tiếp, như ra mắt gia đình hay bàn chuyện về chung một nhà.",
+    cuoi_em: "Bạn đã cưới và đang êm ấm: hãy đọc các năm được đánh dấu như năm hợp để cùng nhau làm một việc lớn, như đón con, mua nhà hay một chuyến đi dài.",
+    cuoi_truc_trac: "Hôn nhân của bạn đang trục trặc: các năm được đánh dấu là lúc hai người dễ ngồi lại nói chuyện hơn; các năm còn lại nên tránh quyết định lớn trong lúc nóng.",
+    do_vo: "Bạn từng đi qua đổ vỡ: các năm được đánh dấu là lúc lòng dễ mở lại. Không cần vội, chỉ cần đừng đóng cửa."
+  };
+  var VIEC_TINH_TT = {
+    le_bong: "Mỗi tháng nhận lời ít nhất một cuộc gặp mới, như một lớp học hay một nhóm cùng sở thích; duyên cần có chỗ để gặp.",
+    co_doi: "Cùng người ấy nói rõ một lần về ba chuyện: tiền, gia đình hai bên và nơi sẽ sống; nói sớm thì nhẹ hơn nói muộn.",
+    cuoi_em: "Giữ một buổi hẹn riêng mỗi tháng như lúc mới quen; êm ấm cũng cần được chăm, không tự có mãi.",
+    cuoi_truc_trac: "Chọn chuyện nhỏ nhất trong các chuyện đang vướng và gỡ nó trước; nếu hai người không tự nói được, hãy tìm một người thứ ba có chuyên môn.",
+    do_vo: "Viết ra điều mình đã học được từ lần trước và điều mình muốn khác đi; đừng mang nguyên bộ tiêu chí cũ vào mối quan hệ mới."
+  };
+
+  B.phu_the = function (m, ctx) {
+    mucCung(m, "phu_the", "phu_the", { sau: function (mm) { quizDoan(mm, "tinh"); } });
+  };
+
+  B.ban_doi = function (m, ctx) {
+    var pt = ctx.K.phu_the || ctx.menh, ch = ctx.chinhCua(pt);
+    m.cung = pt;
+    m.hoiTT = false;
+    m.moc = moc(m, { tkPT: ctx.tuKhoa(pt, 0) });
+    m.mo();
+    if (ch.ds.length) {
+      var s1 = ch.ds[0], nd = ctx.ct(s1.key) || {};
+      var tk = mang(nd.tuKhoa).filter(function (x) { return !!str(x) && !KHONG_LA_NET.test(x); }).slice(0, 3);
+      m.them("Cung Phu Thê (cung về tình duyên và người bạn đời) của bạn an tại " + pt.chiTen + ", " +
+        (ch.muon ? "không có chính tinh nên mượn " + noiDs(ch.ds.map(damSao)) + " từ cung " + ch.cungMuon.ten + " đối diện; vì là sao mượn, các nét dưới đây chỉ nên xem như bản phác" : "có " + noiDs(ch.ds.map(damSao)) + " tọa thủ") +
+        ". " + (tk.length ? "Sao " + s1.ten + " mang các nét " + noiDs(tk.map(function (x) { return "“" + x + "”"; })) + (str(nd.bieuTuong) ? ", hình ảnh quen thuộc của nó là " + nd.bieuTuong : "") + ". " : "") +
+        "Lá số không vẽ ra một khuôn mặt cụ thể; nó gợi ra một kiểu người, và người thật bạn gặp có thể đậm hay nhạt hơn.");
+      m.them(BAN_DOI_HANH[s1.hanh] || "");
+      m.them(BAN_DOI_NHOM[ch.muon ? "linh_hoat" : (NHOM_SAO[s1.key] || "linh_hoat")]);
+    } else {
+      m.them("Cung Phu Thê (cung về tình duyên và người bạn đời) của bạn an tại " + pt.chiTen + " và không có chính tinh, cung đối diện cũng vậy. Chân dung người bạn đời vì thế phải đọc qua các sao phụ trong cung và qua chính cách bạn chọn người.");
+      m.them(BAN_DOI_NHOM.linh_hoat);
+    }
+    doanPhuTinh(m, pt, "phu_the", { toiDa: 2 });
+    var tc = TINH_CAU[ctx.quiz.tinh];
+    if (tc) { m.them(tc); }
+    m.ket();
+  };
+
+  B.trong_tinh = function (m, ctx) {
+    var menh = ctx.menh, pt = ctx.K.phu_the, phuc = ctx.K.phuc_duc;
+    m.cung = menh;
+    m.moc = moc(m);
+    m.mo();
+    doanKhiaCanh(m, menh, "trong_tinh_cam", { boHai: true });
+    var chis = [menh.chi];
+    if (pt) { chis.push(pt.chi); }
+    if (phuc) { chis.push(phuc.chi); }
+    var co = saoTrongChi(ctx, ["co_than", "qua_tu"], chis);
+    if (co.length) {
+      m.them("Lá số của bạn có " + noiDs(co.map(function (x) { return damSao(x.sao) + " ở cung " + x.cung.ten; })) + ". Hai sao Cô Thần, Quả Tú chủ về nhu cầu ở một mình. Với bạn, có lúc cần lùi ra để nạp lại sức; đó là nhu cầu, không phải lạnh nhạt. Nói trước với người kia để họ khỏi hiểu lầm là mình đang giận.");
+    } else {
+      m.them("Cung Mệnh, Phu Thê và Phúc Đức của bạn không có hai sao Cô Thần, Quả Tú (hai sao chủ về sự lẻ loi). Vì vậy bạn dễ mở lòng, dễ sống chung, và thường thấy vui hơn khi có người ở cạnh.");
+    }
+    if (pt) {
+      m.them("Cung Phu Thê đạt " + pt.diem + " điểm, cung Mệnh đạt " + menh.diem + " điểm. " +
+        (pt.diem > menh.diem ? "Người kia thường là chỗ dựa cho bạn nhiều hơn chiều ngược lại; hãy nhớ nói lời cảm ơn, đừng coi sự nâng đỡ ấy là điều đương nhiên."
+          : pt.diem < menh.diem ? "Bạn thường là người cho nhiều hơn trong mối quan hệ; hãy để ý xem mình có được nhận lại không, và nói ra khi thấy mệt."
+            : "Hai cung ngang nhau, nên trong tình cảm hai người dễ đứng ngang vai: không ai phải gánh ai."));
+    }
+    m.ket();
+  };
+
+  B.dao_hoa = function (m, ctx) {
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    var ds = saoTrongChi(ctx, ["dao_hoa", "hong_loan", "thien_hy", "thien_dieu"], MUOI_HAI);
+    m.them("Tử Vi có một nhóm sao nói về sức hút và chuyện tình cảm: **Đào Hoa** (duyên, vẻ ưa nhìn), **Hồng Loan** (duyên cưới hỏi), **Thiên Hỷ** (tin vui) và **Thiên Diêu** (sự lôi cuốn khó giải thích)." +
+      (ds.length ? " Trên lá số của bạn: " + moTaViTri(ds, false, ctx) + "." : ""));
+    ds.slice(0, 3).forEach(function (x) {
+      var nd = ctx.pt(x.sao.key);
+      if (!nd) { return; }
+      var f = LINH_VUC[x.cung.key];
+      f = (f && str(nd[f])) ? f : "chung";
+      // Đoạn theo cung đã dùng ở mục đọc cung ấy thì chỉ nhắc lại nghĩa gốc của sao (một, hai câu).
+      if (!m.them(ganTenSao(nd[f], x.sao.ten), { cung: x.cung.ten }, "pt|" + x.sao.key + "|" + (f === "chung" ? "chung|" + x.cung.chi : f))) {
+        m.them(nd.nghia, { cung: x.cung.ten }, "ptn|" + x.sao.key);
+      }
+    });
+    var lo = ds.filter(function (x) { return ["menh", "thien_di", "phu_the"].indexOf(x.cung.key) >= 0; });
+    var viec = ds.filter(function (x) { return ["quan_loc", "tai_bach", "no_boc"].indexOf(x.cung.key) >= 0; });
+    m.them(lo.length ? "Vì có " + noiDs(lo.map(function (x) { return damTen(x.sao); })) + " nằm ở cung " + noiDs(lo.map(function (x) { return x.cung.ten; }).filter(function (t, i, a) { return a.indexOf(t) === i; })) + ", sức hút của bạn lộ ra ngoài: người mới gặp cũng dễ có thiện cảm. Điều cần giữ là sự rõ ràng, để thiện cảm không bị hiểu thành lời hứa."
+      : viec.length ? "Các sao này nằm ở những cung về công việc và quan hệ xã hội, nên sức hút của bạn giúp ích nhiều cho nghề: bán hàng, đối ngoại, thuyết phục. Trong chuyện tình, bạn lại kín hơn người ta tưởng."
+        : "Các sao này không nằm ở cung Mệnh hay cung Thiên Di, nên sức hút của bạn thuộc loại kín: người ta phải ở gần một thời gian mới thấy. Tình cảm đến chậm, nhưng thường đến từ người đã hiểu bạn.");
+    var chung = ds.filter(function (x) { return saoTrongChi(ctx, LUC_SAT.concat(["hoa_ky"]), [x.cung.chi]).length > 0; })[0];
+    if (chung) {
+      m.them("Một lưu ý nhỏ: " + damTen(chung.sao) + " ở cung " + chung.cung.ten + " đứng chung với sát tinh. Duyên ở mảng này dễ kéo theo chuyện rắc rối nếu bạn nhập nhằng; cứ rõ ràng ngay từ đầu thì không có gì đáng lo.");
+    }
+    m.ket();
+  };
+
+  B.vong_lap = function (m, ctx) {
+    var menh = ctx.menh, pt = ctx.K.phu_the;
+    m.cung = menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    m.them(VONG_LAP[ctx.nhomMenh()] || VONG_LAP.linh_hoat);
+    if (pt) {
+      var sat = saoTrongChi(ctx, LUC_SAT.concat(["hoa_ky", "thien_hinh"]), ctx.tamPhuongChi(pt.chi)).slice(0, 4);
+      m.them(sat.length ? "Về phía lá số, cung Phu Thê và các cung chiếu về nó có " + moTaViTri(sat, true, ctx) + ". Đây là những sao dễ biến chuyện nhỏ thành chuyện to khi một trong hai người đang mệt. Biết trước điều này, hai người có thể hẹn nhau một quy ước: không bàn chuyện lớn sau mười giờ đêm, và không bàn khi đang đói."
+        : "Cung Phu Thê và các cung chiếu về nó không có sát tinh lớn. Vòng lặp trên vì thế chủ yếu đến từ tính cách hai người, ít bị hoàn cảnh xô đẩy; nó sửa được bằng thói quen, không cần đợi thời điểm.");
+    }
+    if (ctx.quiz.tinh === "cuoi_truc_trac" || ctx.quiz.chanh_long === "vong_lap") {
+      m.them("Bạn có nhắc tới những chuyện cứ lặp lại. Lần tới, khi nhận ra mình đang đi vào đúng lối cũ, hãy thử nói to lên một câu: “Mình lại đang cãi nhau kiểu cũ rồi.” Chỉ riêng việc gọi tên vòng lặp đã đủ làm nó chậm lại.");
+    }
+    m.ket();
+  };
+
+  B.hon_nhan = function (m, ctx) {
+    var menh = ctx.menh, pt = ctx.K.phu_the, phuc = ctx.K.phuc_duc, dien = ctx.K.dien_trach;
+    m.cung = pt || menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    doanKhiaCanh(m, menh, "hon_nhan_thu_thach", { boHai: true });
+    var bo = [pt, phuc, dien].filter(laDT).sort(function (a, b) { return b.diem - a.diem; });
+    if (bo.length === 3) {
+      var TUA = {
+        phu_the: "Điểm tựa lớn nhất là chính cung Phu Thê: hai người có duyên với nhau, dễ tìm lại nhau sau mỗi lần va chạm.",
+        phuc_duc: "Điểm tựa lớn nhất là cung Phúc Đức: nền tinh thần và nếp nhà giữ hai người lại; lúc khó, hãy quay về những điều cả hai cùng quý.",
+        dien_trach: "Điểm tựa lớn nhất là cung Điền Trạch: mái nhà và những gì cùng vun đắp là sợi dây bền; cùng lo một việc chung giúp hai người gần nhau hơn."
+      };
+      m.them("Hôn nhân trên lá số đứng trên ba cung: Phu Thê (" + pt.diem + " điểm, nói về người bạn đời), Phúc Đức (" + phuc.diem + " điểm, nói về sự an trong lòng) và Điền Trạch (" + dien.diem + " điểm, nói về mái nhà chung). " + TUA[bo[0].key] +
+        (bo[2].diem < 50 ? " Chỗ cần chăm thêm là cung " + bo[2].ten + ", vì đây là góc thấp nhất trong ba." : ""));
+    }
+    if (pt) {
+      var cat = saoTrongChi(ctx, CAT_TINH, [pt.chi]).slice(0, 3);
+      if (cat.length) { m.them("Ngay trong cung Phu Thê có " + noiDs(cat.map(function (x) { return damSao(x.sao); })) + ". Cát tinh ở đây giống những người làm chứng tốt cho cuộc hôn nhân: lúc căng, thường có một việc vui, một người thân hay một dịp chung kéo hai người lại gần."); }
+    }
+    m.them("Dù điểm tựa nằm ở đâu, thứ giữ hai người lâu dài thường không nằm ở lúc vui, mà ở cách cả hai cư xử lúc mệt: có chịu nghe hết câu không, có biết xin lỗi trước không, có nhớ rằng mình đang cùng một phía không.");
+    m.ket();
+  };
+
+  B.duyen_chin = function (m, ctx) {
+    var pt = ctx.K.phu_the;
+    m.cung = pt || ctx.menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    var mt = maTranData(ctx, ["cuoi", "gap_go"]);
+    m.them(lay(ctx.ND, "viecNam.cuoi.tieuChi"), null, "viecNam|cuoi|tieuChi");
+    var r = namTheoMuc(mt, 0), r2 = namTheoMuc(mt, 1);
+    if (!ghiChuNho(m, ctx, "cưới hỏi")) {
+      m.them("Áp vào tám năm tới của bạn (từ " + mt.nam[0] + " đến " + mt.nam[7] + "). " + cauNamViec(ctx, "Cưới hỏi", r) + " " + cauNamViec(ctx, "Gặp gỡ, tìm hiểu", r2));
+      ketLuanViec(m, ctx, "cuoi", r);
+      var dc = DUYEN_CAU[ctx.quiz.tinh];
+      m.them(dc || "Nếu bạn đã yên bề gia thất, hãy đọc các năm được đánh dấu như năm tình cảm ấm lên, hợp để cùng nhau làm một việc lớn. Nếu chưa, đó là những năm nên mở lòng và chịu gặp gỡ nhiều hơn.");
+    }
+    m.them("Bảng này chỉ nói về thời điểm. Duyên thành hay không còn tùy hai người có hợp cách sống không và đã sẵn sàng chưa; năm thuận chỉ giúp mọi việc trôi hơn, không làm thay phần của bạn.");
+    m.ket();
+    m.visual = { type: "matran", data: mt };
+  };
+
+  B.tu_tuc = function (m, ctx) { mucCung(m, "tu_tuc", "tu_tuc"); };
+  B.phu_mau = function (m, ctx) { mucCung(m, "phu_mau", "phu_mau"); };
+  B.huynh_de = function (m, ctx) { mucCung(m, "huynh_de", "huynh_de"); };
+
+  B.ban_be = function (m, ctx) {
+    var nb = ctx.K.no_boc, hd = ctx.K.huynh_de, di = ctx.K.thien_di;
+    m.cung = nb || ctx.menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    m.them(BAN_BE[ctx.nhomMenh()] || BAN_BE.linh_hoat);
+    if (nb && hd && di) {
+      var bo = [
+        { c: nb, ten: "bạn bè, đồng nghiệp" },
+        { c: hd, ten: "anh chị em và bạn thân ngang vai" },
+        { c: di, ten: "người quen ngoài xã hội" }
+      ].sort(function (a, b) { return b.c.diem - a.c.diem; });
+      m.them("Ba cung nói về những người quanh bạn: Nô Bộc (bạn bè, đồng nghiệp) " + nb.diem + " điểm, Huynh Đệ (anh chị em, bạn thân ngang vai) " + hd.diem + " điểm, Thiên Di (người gặp ngoài xã hội) " + di.diem + " điểm. " +
+        (bo[0].c.diem === bo[2].c.diem ? "Ba cung ngang nhau, nên bạn không có nhóm nào trội hẳn: quan hệ tốt hay không tùy từng người, không tùy nhóm."
+          : "Nhóm dễ giúp bạn nhất là " + bo[0].ten + "; nhóm cần chọn lọc kỹ hơn là " + bo[2].ten + ". Chọn lọc không có nghĩa là xa lánh, chỉ là đừng trao lòng tin quá sớm."));
+    }
+    m.them("Một phép thử đơn giản cho tình bạn: sau buổi gặp, bạn thấy mình nhẹ hơn hay nặng hơn? Người làm bạn nhẹ hơn nên được gặp nhiều; người làm bạn nặng hơn thì gặp thưa lại, không cần cắt đứt.");
+    m.ket();
+  };
+
+  B.viec_tinh = function (m, ctx) {
+    var pt = ctx.K.phu_the;
+    m.cung = pt || ctx.menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    m.them("Ba việc dưới đây rút từ ba chỗ: cách bạn hay va chạm (đọc từ cung Mệnh), hoàn cảnh tình cảm lúc này, và tình trạng cung Phu Thê trên lá số.");
+    var viec = [VIEC_TINH_NHOM[ctx.nhomMenh()] || VIEC_TINH_NHOM.linh_hoat];
+    viec.push(VIEC_TINH_TT[ctx.quiz.tinh] || "Mỗi tuần hỏi người mình thương một câu về họ mà bạn chưa biết câu trả lời; sự tò mò giữ cho tình cảm tươi lâu.");
+    var sat = pt ? saoTrongChi(ctx, LUC_SAT.concat(["hoa_ky"]), [pt.chi])[0] : null;
+    viec.push(sat ? "Khi có chuyện, hẹn giờ nói lại thay vì nói ngay lúc nóng; cung Phu Thê của bạn có " + damSao(sat.sao) + ", nên lời nói lúc giận dễ để lại vết lâu."
+      : pt && pt.diem < 50 ? "Đừng chờ người kia đoán ý: nói thẳng điều mình cần bằng một câu ngắn, mỗi lần một điều."
+        : "Nói lời cảm ơn cho những việc nhỏ hằng ngày; cung Phu Thê của bạn có nền tốt, và nền tốt được giữ bằng chính những điều nhỏ ấy.");
+    m.themDs(viec, "ol", "Ba việc cho chuyện tình cảm");
+    m.ket();
+  };
+
+  /* =====================================================================
+     14. BỘ DỰNG TỪNG MỤC — PHẦN V: THÂN TÂM
+     ===================================================================== */
+  var VIEC_SUC_NHOM = {
+    cam_lai: "Chặn một khung giờ nghỉ cố định trong lịch làm việc và giữ nó như giữ một cuộc hẹn quan trọng; bạn quen lo cho người khác trước mình.",
+    xung_pha: "Thêm một ngày nghỉ hẳn sau mỗi đợt làm dồn; bạn có sức bật tốt nên dễ quên rằng cơ thể cũng cần được trả lại.",
+    muu_tri: "Mỗi ngày có ba mươi phút không màn hình, không đọc, không nghĩ việc; đầu óc bạn chạy nhiều hơn chân tay nên cần được tắt máy.",
+    toa_sang: "Giới hạn số buổi tiệc tùng, thức khuya mỗi tuần và giữ ít nhất hai buổi tối ở nhà; cuộc vui là chỗ bạn hao sức mà ít nhận ra.",
+    em_diu: "Tìm một hoạt động có bạn cùng tập như đi bộ, yoga, bơi, để có người kéo mình đi; bạn dễ nhường giờ của mình cho việc của người khác.",
+    linh_hoat: "Giữ giờ ăn, giờ ngủ cố định dù lịch thay đổi; nếp sinh hoạt đều là cái trục giúp bạn khỏi bị cuốn theo nhịp của người khác."
+  };
+  var NHAC_KHAM = "Những điều trên là xu hướng cơ địa đọc theo lá số, không phải chẩn đoán. Khám sức khỏe định kỳ và nghe lời bác sĩ vẫn là cách biết đúng nhất về cơ thể mình.";
+
+  // Tỷ lệ ngũ hành: ưu tiên tám chữ Bát Tự; không có thì ước theo lá số
+  // (nạp âm ×3, cục ×2, chính tinh tại Mệnh ×2, tại Tật Ách và cung Thân ×1, hành cung Mệnh ×1).
+  function nguHanhPct(ctx) {
+    var bt = ctx.batTu, r = {}, co = false;
+    if (bt && laDT(bt.nguHanhPct)) {
+      HANH.forEach(function (h) { var v = so(bt.nguHanhPct[h]); r[h] = v != null && v > 0 ? v : 0; if (r[h] > 0) { co = true; } });
+      if (co) { return { pct: r, nguon: "bt" }; }
+    }
+    var w = {};
+    HANH.forEach(function (h) { w[h] = 0; });
+    function cong(h, n) { if (Object.prototype.hasOwnProperty.call(w, h)) { w[h] += n; } }
+    cong(ctx.hanhMenh, 3);
+    cong(ctx.hanhCuc, 2);
+    chinhTinhCua(ctx.menh).forEach(function (s) { cong(s.hanh, 2); });
+    if (ctx.K.tat_ach) { chinhTinhCua(ctx.K.tat_ach).forEach(function (s) { cong(s.hanh, 1); }); }
+    if (ctx.than !== ctx.menh) { chinhTinhCua(ctx.than).forEach(function (s) { cong(s.hanh, 1); }); }
+    cong(str(ctx.menh.hanhCung), 1);
+    var tong = 0;
+    HANH.forEach(function (h) { tong += w[h]; });
+    HANH.forEach(function (h) { r[h] = tong ? Math.round(w[h] * 100 / tong) : 20; });
+    return { pct: r, nguon: "laso" };
+  }
+  function hanhCucTri(pct) {
+    var a = HANH.slice().sort(function (x, y) { return (pct[y] - pct[x]) || (HANH.indexOf(x) - HANH.indexOf(y)); });
+    return { cao: a[0], thap: a[a.length - 1] };
+  }
+
+  B.tat_ach = function (m, ctx) {
+    mucCung(m, "tat_ach", "tat_ach", { sau: function (mm) { mm.them(NHAC_KHAM); } });
+  };
+
+  B.tang_phu = function (m, ctx) {
+    var tat = ctx.K.tat_ach, hm = ctx.hanhMenh;
+    m.cung = tat || ctx.menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    m.them("Bản mệnh của bạn thuộc hành " + hm + ". " + str(lay(ctx.ND, "hanhMenh." + hm + ".tang")), null, "hanhMenh|tang");
+    if (tat) {
+      var tang = dsCT(ctx, tat, "tang", 5);
+      if (tang.length) {
+        m.them("Cung Tật Ách (cung về sức khỏe) của bạn " + ctx.coSaoDu(tat) + ". Theo sao này, những chỗ nên để ý sớm là " + noiDs(tang) +
+          ". Đây là nơi cơ thể bạn hay “lên tiếng” đầu tiên mỗi khi làm quá sức, thức khuya hoặc căng thẳng kéo dài.");
+      }
+    }
+    var nh = nguHanhPct(ctx), ct = hanhCucTri(nh.pct);
+    if (nh.nguon === "bt") {
+      m.them("Thanh màu bên dưới lấy từ tám chữ Bát Tự của bạn (năm, tháng, ngày, giờ sinh đổi thành can chi rồi quy ra năm hành). Hành dày nhất là " + ct.cao + " (" + nh.pct[ct.cao] + "%), hành mỏng nhất là " + ct.thap + " (" + nh.pct[ct.thap] + "%).");
+      if (nh.pct[ct.cao] >= 28) { m.them(lay(ctx.ND, "batTu.hanhThua." + ct.cao), null, "bt|thua|" + ct.cao); }
+      if (nh.pct[ct.thap] <= 15) { m.them(lay(ctx.ND, "batTu.hanhThieu." + ct.thap), null, "bt|thieu|" + ct.thap); }
+    } else {
+      m.them("Thanh màu bên dưới ước lượng tỷ lệ năm hành trên lá số của bạn, tính từ hành bản mệnh, hành cục và các chính tinh ở cung Mệnh, cung Thân, cung Tật Ách. Hành dày nhất là " + ct.cao + ", hành mỏng nhất là " + ct.thap +
+        ". Hành dày thì tạng ứng với nó dễ làm việc quá mức; hành mỏng thì tạng ứng với nó cần được bồi thêm.");
+    }
+    m.them(NHAC_KHAM);
+    m.ket();
+    m.visual = { type: "nguhanh", data: nh.pct };
+  };
+
+  B.cam_xuc = function (m, ctx) {
+    var menh = ctx.menh, tat = ctx.K.tat_ach, phuc = ctx.K.phuc_duc;
+    m.cung = menh;
+    m.moc = moc(m);
+    m.mo();
+    doanKhiaCanh(m, menh, "cam_xuc", { boHai: true });
+    var chis = [menh.chi];
+    if (tat) { chis.push(tat.chi); }
+    if (phuc) { chis.push(phuc.chi); }
+    var ds = saoTrongChi(ctx, ["thien_khoc", "thien_hu", "linh_tinh", "hoa_tinh", "co_than", "qua_tu", "hoa_ky"], chis).slice(0, 4);
+    m.them(ds.length ? "Về phía sao, ba cung gần với đời sống cảm xúc nhất (Mệnh, Phúc Đức, Tật Ách) có " + moTaViTri(ds, true, ctx) + ". Nhóm sao này làm cảm xúc đọng lại lâu hơn: buồn, lo hay bực mà không nói ra. Khi cảm xúc không có lối thoát, thân thể thường gánh thay bằng mất ngủ, đau đầu, đau dạ dày. Tìm một lối xả đều đặn (viết, vận động, nói với người tin cậy) có ích hơn cố nén."
+      : "Ba cung gần với đời sống cảm xúc nhất (Mệnh, Phúc Đức, Tật Ách) của bạn không có nhóm sao chủ về buồn lo dai dẳng. Cảm xúc của bạn vì thế đến rồi đi khá nhanh; điều cần chỉ là đừng bỏ qua tín hiệu mệt của cơ thể khi đang mải việc.");
+    quizDoan(m, "met_moi");
+    m.ket();
+  };
+
+  B.an_uong = function (m, ctx) {
+    var tat = ctx.K.tat_ach || ctx.menh;
+    m.cung = tat;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    doanKhiaCanh(m, tat, "an_uong", { boHai: true });
+    m.them(AN_HANH[ctx.hanhMenh]);
+    m.them("Hai gợi ý trên, một theo sao ở cung Tật Ách, một theo hành bản mệnh, phần lớn sẽ trùng nhau. Chỗ nào chúng khác nhau, hãy nghe cơ thể mình: món nào ăn xong thấy nhẹ người, ngủ ngon thì giữ; món nào ăn xong thấy nặng, mệt thì bớt.");
+    m.ket();
+  };
+
+  B.van_dong = function (m, ctx) {
+    var menh = ctx.menh;
+    m.cung = menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    doanKhiaCanh(m, menh, "van_dong", { boHai: true });
+    m.them(VAN_DONG_HANH[ctx.hanhMenh]);
+    m.them("Dù chọn môn nào, mức vừa đủ là tập xong thấy khỏe hơn chứ không rã rời. Ba buổi một tuần, mỗi buổi ba mươi phút, giữ được suốt năm, có ích hơn một tháng tập hăng rồi bỏ.");
+    m.ket();
+  };
+
+  B.giac_ngu = function (m, ctx) {
+    var menh = ctx.menh, tat = ctx.K.tat_ach, phuc = ctx.K.phuc_duc;
+    m.cung = menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    doanKhiaCanh(m, menh, "giac_ngu", { boHai: true });
+    var chis = [menh.chi];
+    if (tat) { chis.push(tat.chi); }
+    if (phuc) { chis.push(phuc.chi); }
+    var ds = saoTrongChi(ctx, ["thien_hu", "thien_khoc", "linh_tinh", "hoa_ky", "dia_khong"], chis).slice(0, 3);
+    if (ds.length) {
+      m.them("Trên lá số, " + moTaViTri(ds, false, ctx) + " là những sao dễ làm đầu óc khó tắt khi nằm xuống: người thì hay nghĩ chuyện chưa xong, người thì hay tỉnh giữa đêm. Một cuốn sổ đặt cạnh giường để viết ra việc đang lo thường giúp giấc ngủ đến nhanh hơn.");
+    }
+    m.them("Theo nhịp sinh học cổ truyền, từ khoảng mười một giờ đêm đến ba giờ sáng là lúc cơ thể sửa chữa nhiều nhất. Bạn không cần ngủ sớm mỗi ngày; chỉ cần vài đêm mỗi tuần lên giường trước mười một giờ đã tạo ra khác biệt thấy được sau một tháng.");
+    m.ket();
+  };
+
+  B.va_cham = function (m, ctx) {
+    var menh = ctx.menh, tat = ctx.K.tat_ach, di = ctx.K.thien_di;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    var chis = [menh.chi];
+    if (tat) { chis.push(tat.chi); }
+    if (di) { chis.push(di.chi); }
+    var ds = saoTrongChi(ctx, ["kinh_duong", "da_la", "hoa_tinh", "linh_tinh", "dia_khong", "dia_kiep", "thien_hinh", "kiep_sat"], chis);
+    if (ds.length) {
+      m.them("Tử Vi đọc chuyện va chạm qua nhóm sát tinh nằm ở ba cung: Mệnh (bản thân), Tật Ách (sức khỏe) và Thiên Di (đi lại bên ngoài). Trên lá số của bạn, ba cung ấy có các sao dưới đây. Hãy đọc như lời nhắc cẩn thận, không phải lời báo trước chuyện xấu.");
+      m.themDs(ds.slice(0, 5).map(function (x) { return damSao(x.sao) + " ở cung " + x.cung.ten + ": " + VA_CHAM[x.sao.key] + "."; }), "ul", "Chỗ nên chậm lại một nhịp");
+    } else {
+      m.them("Tử Vi đọc chuyện va chạm qua nhóm sát tinh nằm ở ba cung: Mệnh (bản thân), Tật Ách (sức khỏe) và Thiên Di (đi lại bên ngoài). Ba cung ấy trên lá số của bạn không có sát tinh lớn nào, nên bạn không có chỗ dễ sơ ý đặc biệt. Sự cẩn thận thông thường khi đi lại, làm việc là đủ.");
+    }
+    var y = di ? namTieuHanToi(ctx, di.chi, ctx.namXem, 12) : null, y2 = tat ? namTieuHanToi(ctx, tat.chi, ctx.namXem, 12) : null;
+    if (y || y2) {
+      m.them("Về thời điểm: " + (y ? "năm " + y + " tiểu hạn (vận của năm) đi qua cung Thiên Di" : "") + (y && y2 ? ", còn " : "") + (y2 ? "năm " + y2 + " tiểu hạn đi qua cung Tật Ách" : "") +
+        ". Đó là những năm nên để ý hơn chuyện đi lại và sức khỏe: kiểm tra xe cộ, đừng lái khi mệt, khám tổng quát một lần.");
+    }
+    m.them("Phần lớn sự cố đến vào lúc vội, lúc mệt hoặc lúc đầu óc để ở nơi khác. Thói quen đơn giản nhất là dừng lại ba giây trước khi nổ máy xe, cầm dao, leo thang.");
+    m.ket();
+  };
+
+  B.hoi_phuc = function (m, ctx) {
+    var tat = ctx.K.tat_ach, phuc = ctx.K.phuc_duc;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    var ds = saoTrongChi(ctx, ["thien_giai", "dia_giai", "giai_than", "thien_y", "thien_duc", "nguyet_duc", "thien_tho"], MUOI_HAI);
+    var gan = ds.filter(function (x) { return ["menh", "tat_ach", "phuc_duc", "thien_di"].indexOf(x.cung.key) >= 0; });
+    m.them("Khả năng hồi phục đọc qua nhóm sao “giải”, tức những sao giúp chuyện xấu nhẹ đi và người mau khỏe lại: **Thiên Giải**, **Địa Giải**, **Giải Thần**, **Thiên Y**, **Thiên Đức**, **Nguyệt Đức**, **Thiên Thọ**. " +
+      (ds.length ? "Trên lá số của bạn: " + moTaViTri(ds.slice(0, 6), false, ctx) + ". " : "") +
+      (gan.length ? "Trong đó " + noiDs(gan.slice(0, 3).map(function (x) { return damTen(x.sao); })) + " nằm ở những cung gần với thân thể và tinh thần, nên bạn thuộc kiểu người ốm thì mau khỏe, vấp thì mau đứng dậy."
+        : "Các sao này không nằm ở những cung gần với thân thể (Mệnh, Tật Ách, Phúc Đức), nên sức hồi phục của bạn không đến sẵn; nó đến từ nếp sống đều và từ việc chịu nghỉ đúng lúc."));
+    if (tat && tat.trangSinh && tat.trangSinh.key) {
+      var nd = lay(ctx.ND, "trangSinh." + tat.trangSinh.key);
+      if (nd) { m.them("Cung Tật Ách của bạn có sao **" + tat.trangSinh.ten + "** thuộc vòng Tràng sinh (vòng mười hai sao mô tả nhịp sinh trưởng). " + str(nd.chung), { cung: tat.ten }, "ts|" + tat.trangSinh.key + "|chung|" + tat.chi); }
+    }
+    if (phuc) {
+      m.them("Cung Phúc Đức (cung về nền tinh thần) của bạn đạt " + phuc.diem + " điểm. " + (phuc.diem >= 57 ? "Nền tinh thần dày giúp bạn giữ được bình tĩnh lúc ốm đau, và đó đã là một nửa của hồi phục." : phuc.diem >= 50 ? "Nền tinh thần ở mức cân bằng: lúc yếu, bạn cần người ở cạnh để đỡ phần lo." : "Nền tinh thần dễ chao khi cơ thể mệt, nên lúc ốm hãy để người thân lo giúp các việc khác, đừng vừa ốm vừa gánh."));
+    }
+    var mm = MET_MOI_CAU[ctx.quiz.met_moi];
+    if (mm) { m.them(mm); }
+    m.ket();
+  };
+
+  B.viec_suc = function (m, ctx) {
+    var tat = ctx.K.tat_ach;
+    m.cung = tat || ctx.menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    m.them("Ba việc dưới đây rút từ ba chỗ: hành bản mệnh " + ctx.hanhMenh + ", sao ở cung Tật Ách, và nhịp sống đi kèm tính cách của bạn. Cả ba đều nhỏ, làm được ngay, không cần mua gì.");
+    var viec = [SUC_HANH[ctx.hanhMenh]];
+    var tang = tat ? dsCT(ctx, tat, "tang", 3) : [];
+    viec.push(tang.length ? "Khi khám sức khỏe định kỳ, nhờ bác sĩ xem kỹ hơn nhóm " + noiDs(tang) + "; đó là những chỗ cung Tật Ách gợi ý nên để ý sớm."
+      : "Khám sức khỏe tổng quát mỗi năm một lần, kể cả khi thấy mình vẫn khỏe; biết sớm bao giờ cũng nhẹ hơn biết muộn.");
+    viec.push(VIEC_SUC_NHOM[ctx.nhomMenh()] || VIEC_SUC_NHOM.linh_hoat);
+    m.themDs(viec, "ol", "Ba việc cho sức khỏe");
+    m.ket();
+  };
+
+  /* =====================================================================
+     15. BỘ DỰNG TỪNG MỤC — PHẦN VI: THIÊN THỜI
+     ===================================================================== */
+  var HOA_VAN = {
+    loc: "**Hóa Lộc** (chỗ dễ có lộc), nên chặng này dễ có thêm nguồn thu hoặc cơ hội mới",
+    quyen: "**Hóa Quyền** (chỗ bạn cầm lái), nên chặng này bạn dễ được giao quyền quyết",
+    khoa: "**Hóa Khoa** (chỗ được ghi nhận), nên chặng này công sức của bạn dễ được nhìn thấy",
+    ky: "**Hóa Kỵ** (chỗ hay vướng bận), nên chặng này có một mối bận lòng cần gỡ cho xong"
+  };
+  var DIEM_CHANG_TOI = {
+    cao: "Chặng tới có nhiều sao đỡ. Điều nên làm từ bây giờ là chuẩn bị sẵn một việc lớn để bắt tay vào ngay khi chặng mở ra, thay vì đợi tới lúc đó mới nghĩ.",
+    vua: "Chặng tới ở thế cân bằng: không có gió lớn đẩy, cũng không có dốc cao chắn. Kết quả của chặng ấy tùy nhiều vào hướng bạn chọn trong một, hai năm đầu.",
+    thap: "Chặng tới có lực cản. Hãy vào chặng ấy với hành lý nhẹ: ít nợ, sức khỏe ổn, một nghề vững trong tay. Chặng khó dạy nhiều hơn chặng dễ, miễn là mình không bị kiệt sức."
+  };
+  var DIEM_NAM_TOI = {
+    cao: "Năm tới nghiêng về thuận. Việc gì đang ấp ủ nên chuẩn bị xong trong năm nay, để sang năm chỉ còn việc bắt tay vào làm.",
+    vua: "Năm tới ở thế cân bằng. Không cần chờ đợi gì đặc biệt; cứ giữ nhịp đều và làm cho xong những việc đang dở.",
+    thap: "Năm tới có lực cản. Từ bây giờ nên để dành thêm, bớt cam kết mới, và hoãn những khoản chi lớn chưa thật cần."
+  };
+  var QUAN_TAM_CUNG = { su_nghiep: "quan_loc", tai_loc: "tai_bach", tinh_duyen: "phu_the", suc_khoe: "tat_ach", hieu_minh: "menh" };
+  var QUAN_TAM_TEN = { su_nghiep: "công việc", tai_loc: "tiền bạc", tinh_duyen: "tình cảm", suc_khoe: "sức khỏe", hieu_minh: "việc hiểu chính mình" };
+
+  B.thoi_gian = function (m, ctx) {
+    var L = ctx.laSo, dv0 = ctx.dvList[0];
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    m.them(lay(ctx.ND, "daiVan.gioiThieu"), null, "daiVan|gt");
+    m.them("Với lá số của bạn: cục là **" + ctx.tkGoc.cuc + "**, nên chặng đại vận đầu tiên bắt đầu từ " + (dv0 ? dv0.tuTuoi : (so(lay(L, "cuc.so")) || 2)) + " tuổi, ngay tại cung Mệnh. Bạn là " + str(L.amDuong) +
+      ", nên các chặng sau đi " + (L.thuan ? "thuận (theo chiều kim đồng hồ trên lá số)" : "nghịch (ngược chiều kim đồng hồ trên lá số)") + ", mỗi chặng mười năm qua một cung. Tuổi dùng ở đây là tuổi âm, tức tuổi mụ: năm " + ctx.namXem + " bạn " + ctx.tuoi + " tuổi.");
+    m.them(lay(ctx.ND, "luuNien.gioiThieu"), null, "luuNien|gt");
+    m.them("Cách dùng ba lớp này khá đơn giản. Đại vận cho biết mười năm này hợp làm loại việc gì. Lưu niên cho biết năm nào nên bước tới, năm nào nên giữ. Từng tháng thì giúp bạn xếp lịch. Các mục tiếp theo đi lần lượt từ lớp rộng tới lớp hẹp.");
+    m.ket();
+  };
+
+  B.ban_do_van = function (m, ctx) {
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    var dv = duongVanData(ctx).filter(function (v) { return v.tuTuoi <= 84; });
+    if (dv.length) {
+      var xs = dv.slice().sort(function (a, b) { return (b.diem - a.diem) || (a.tuTuoi - b.tuTuoi); });
+      var cao = xs[0], thapD = xs[xs.length - 1].diem;
+      var thap = dv.filter(function (v) { return v.diem === thapD; });
+      var khoang = function (v) { return v.tuTuoi + " đến " + v.denTuoi + " tuổi (cung " + v.cungTen + ")"; };
+      m.them("Bản đồ bên dưới vẽ " + dv.length + " chặng đại vận của bạn. Mỗi cột là một chặng mười năm; con số trên cột là điểm của chặng, tính từ cung mà chặng ấy đi qua cùng ba cung chiếu về nó. Cột càng cao, đường càng êm; cột thấp là chặng cần đi chậm và chuẩn bị kỹ hơn.");
+      m.them("Chặng cao nhất là từ " + cao.tuTuoi + " đến " + cao.denTuoi + " tuổi, khi đại vận qua cung " + cao.cungTen + " (" + cao.diem + " điểm)." +
+        (thapD < cao.diem ? " Thấp nhất, cùng " + thapD + " điểm, là " + (thap.length > 1 ? "các chặng " : "chặng ") + noiDs(thap.slice(0, 4).map(khoang)) + "." +
+          (thapD >= 50 ? " Không chặng nào dưới 50 điểm, tức là không có chặng nào sao cản lấn hẳn sao đỡ." : "") : " Các chặng còn lại ngang điểm nhau.") +
+        (ctx.dv && !ctx.dvChuaVao ? " Năm " + ctx.namXem + " bạn " + ctx.tuoi + " tuổi, đang ở chặng " + ctx.dv.tuTuoi + " đến " + ctx.dv.denTuoi + " tuổi (cột có chữ “đang đi”)."
+          : ctx.dv ? " Năm " + ctx.namXem + " bạn " + ctx.tuoi + " tuổi, chưa bước vào chặng đầu tiên (bắt đầu từ " + ctx.dv.tuTuoi + " tuổi)." : ""));
+    }
+    var KH = lay(ctx.ND, "daiVan.changKhoang"), ten = null;
+    if (laDT(KH)) {
+      Object.keys(KH).forEach(function (k) { var kh = mang(KH[k]); if (ten == null && ctx.tuoi >= kh[0] && ctx.tuoi <= kh[1]) { ten = k; } });
+    }
+    if (ten) { m.them(lay(ctx.ND, "daiVan.chang." + ten), null, "daiVan|chang"); }
+    m.ket();
+    m.visual = { type: "duongvan", data: dv };
+  };
+
+  // Khung chung cho hai mục "chặng đang đi" và "chặng tới".
+  function mucChang(m, ctx, v, hienTai) {
+    m.hoiTT = false;
+    var c = v ? ctx.cungTai(v.chi) : null;
+    if (!v || !c) {
+      m.moc = moc(m);
+      m.mo();
+      m.them(hienTai ? "Lá số chưa đủ dữ kiện để xác định chặng đại vận bạn đang đi. Bạn vẫn có thể đọc bản đồ các chặng ở mục trước để thấy hình dáng chung của đường đời."
+        : "Sau chặng hiện tại, lá số không còn chặng đại vận nào trong khoảng tuổi thường xét. Phần đáng đọc lúc này là chặng bạn đang đi và từng năm trong đó.");
+      m.ket();
+      return;
+    }
+    var d = so(v.diem) != null ? v.diem : c.diem;
+    m.cung = c;
+    m.tkTT = { cung: c.ten };
+    m.moc = (hienTai && mocCT(m, c, "dai_van")) || moc(m);
+    m.mo();
+    var tot = phuNoiBat(c, "tot", 3), xau = phuNoiBat(c, "xau", 2);
+    var dau = hienTai
+      ? (ctx.dvChuaVao ? "Năm " + ctx.namXem + " bạn " + ctx.tuoi + " tuổi (tuổi âm), chưa bước vào chặng đại vận đầu tiên. Chặng ấy bắt đầu từ " + v.tuTuoi + " tuổi (năm " + v.namTu + ") và kéo tới " + v.denTuoi + " tuổi."
+        : "Năm " + ctx.namXem + " bạn " + ctx.tuoi + " tuổi (tuổi âm), đang ở chặng đại vận từ " + v.tuTuoi + " đến " + v.denTuoi + " tuổi (năm " + v.namTu + " đến " + v.namDen + ").")
+      : "Từ năm " + v.namTu + ", khi bạn " + v.tuTuoi + " tuổi, bạn bước sang một chặng mới, kéo dài tới " + v.denTuoi + " tuổi (năm " + v.namDen + ").";
+    m.them(dau + " Chặng này đi qua cung " + c.ten + " tại " + c.chiTen + ", cung về " + ctx.mang(c.key) + ", " + ctx.coSaoDu(c) +
+      (tot.length ? ", đi cùng " + noiDs(tot.map(damSao)) : "") + (xau.length ? (tot.length ? ", bên cạnh " : ", đi cùng ") + noiDs(xau.map(damSao)) : "") +
+      ". Điểm của chặng là " + d + ", thuộc nhóm “" + ctx.nhan(d) + "”.");
+    m.them(lay(ctx.ND, "daiVan.theoCung." + c.key), { cung: c.ten }, "daiVan|cung|" + c.key);
+    doanChinhTinh(m, c, "dai_van", { boCapY: true });
+    m.them(hienTai ? lay(ctx.ND, "daiVan.theoDiem." + mucDiem(d)) : DIEM_CHANG_TOI[mucDiem(d)]);
+    var th = tuHoaData(ctx), tp = ctx.tamPhuongChi(c.chi), y = [];
+    ["loc", "quyen", "khoa", "ky"].forEach(function (h) { if (th[h] && tp.indexOf(m12(th[h].chi)) >= 0) { y.push(HOA_VAN[h]); } });
+    if (y.length) { m.them("Nhóm cung chiếu về cung " + c.ten + " có " + y.join("; có ") + "."); }
+    var bt = ctx.batTu, tuoiXet = hienTai ? ctx.tuoi : v.tuTuoi + 2, vb = null;
+    if (bt) { mang(bt.daiVan).forEach(function (x) { if (laDT(x) && vb == null && tuoiXet >= x.tuTuoi && tuoiXet <= x.denTuoi) { vb = x; } }); }
+    if (vb && str(vb.thapThan)) {
+      var cau = str(lay(ctx.ND, "batTu.daiVanThapThan." + vb.thapThan));
+      if (cau && !ctx.nguon["bt|dv|" + vb.thapThan]) {
+        m.them("Đặt cạnh Bát Tự (cách đọc lá số theo tám chữ can chi): quanh tuổi này, đại vận Bát Tự của bạn là **" + str(vb.canChi) + "** (" + vb.tuTuoi + " đến " + vb.denTuoi + " tuổi), mang khí **" + vb.thapThan + "**. " + cau, null, "bt|dv|" + vb.thapThan);
+      }
+    }
+    if (hienTai) {
+      quizDoan(m, "chang");
+      if (!ctx.dvChuaVao && v.denTuoi > ctx.tuoi) { m.them("Chặng này còn " + (v.denTuoi - ctx.tuoi) + " năm nữa, đến hết năm " + v.namDen + ". Việc nào cần đúng “khí” của cung " + c.ten + " thì nên làm trong khoảng ấy."); }
+    } else if (ctx.dv) {
+      var dn = so(ctx.dv.diem) != null ? ctx.dv.diem : 50;
+      m.them(d > dn ? "So với chặng hiện tại (" + dn + " điểm), chặng tới cao hơn. Những gì bạn rèn bây giờ sẽ có chỗ dùng; đừng bỏ dở việc học và những mối quan hệ đang vun."
+        : d < dn ? "So với chặng hiện tại (" + dn + " điểm), chặng tới thấp hơn. Nên dùng mấy năm còn lại của chặng này để dành dụm, trả bớt nợ và chăm sức khỏe, như người chuẩn bị đi một đoạn đường dài."
+          : "Chặng tới ngang điểm với chặng hiện tại, nên nhịp sống không đổi đột ngột; thứ thay đổi là mảng đời được soi vào, từ " + ctx.mang(ctx.dv.key) + " sang " + ctx.mang(c.key) + ".");
+    }
+    m.ket();
+    m.visual = { type: "doanvan", data: doanVanData(ctx, v) };
+  }
+
+  B.chang_nay = function (m, ctx) { mucChang(m, ctx, ctx.dv, true); };
+  B.chang_toi = function (m, ctx) { mucChang(m, ctx, ctx.dvToi, false); };
+
+  B.dinh_cao = function (m, ctx) {
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    m.them(lay(ctx.ND, "daiVan.dinhCao"), null, "daiVan|dinhCao");
+    var ds = ctx.dvList.filter(function (v) { return v.tuTuoi <= 84 && v.denTuoi >= 15; }).map(function (v) {
+      var c = ctx.cungTai(v.chi);
+      return { v: v, c: c, d: so(v.diem) != null ? v.diem : (c ? c.diem : 50) };
+    }).filter(function (x) { return !!x.c; }).sort(function (a, b) { return (b.d - a.d) || (a.v.tuTuoi - b.v.tuTuoi); });
+    if (ds.length) {
+      var x = ds[0], vt = viTriChang(ctx, x.v);
+      m.them("Trên lá số của bạn, chặng có điểm cao nhất là từ " + x.v.tuTuoi + " đến " + x.v.denTuoi + " tuổi (năm " + x.v.namTu + " đến " + x.v.namDen + "), khi đại vận đi qua cung " + x.c.ten + ", " + ctx.coSaoDu(x.c) + ", " + x.d +
+        " điểm. Vì chặng này đi qua cung " + x.c.ten + ", đỉnh cao của bạn nghiêng về mảng " + ctx.mang(x.c.key) + ".");
+      if (vt === "dang_di") {
+        m.them("Bạn đang ở ngay trong chặng ấy. Đây là lúc nên dồn sức cho việc quan trọng nhất của mình, và nói “không” với những việc làm tản sức. Chặng đẹp qua nhanh hơn mình tưởng.");
+      } else if (vt === "sap_toi") {
+        m.them("Chặng ấy còn cách hiện tại khoảng " + (x.v.tuTuoi - ctx.tuoi) + " năm. Việc của bây giờ là chuẩn bị ba thứ: một nghề đủ vững, một sức khỏe đủ bền, và vài người đủ tin để cùng đi.");
+      } else {
+        var sau = ds.filter(function (y) { return y.v.tuTuoi > ctx.tuoi; })[0];
+        m.them("Chặng ấy đã ở phía sau. Điều đó không có nghĩa phần hay nhất đã hết: những gì bạn dựng được khi ấy giờ là vốn." +
+          (sau ? " Trong các chặng còn ở phía trước, chặng sáng nhất là từ " + sau.v.tuTuoi + " đến " + sau.v.denTuoi + " tuổi, qua cung " + sau.c.ten + " (" + sau.d + " điểm)." : ""));
+      }
+    }
+    m.ket();
+  };
+
+  // Khung chung cho hai mục "năm nay" và "năm tới".
+  function mucNam(m, ctx, nam, namNay) {
+    m.hoiTT = false;
+    var L = ctx.luu(nam), c = L ? ctx.cungTai(L.tieuHanChi) : null;
+    if (!L || !c) {
+      m.moc = moc(m, { nam: nam, cung: "tiểu hạn" });
+      m.mo();
+      m.them("Lá số này được nạp ở dạng rút gọn nên chưa tính được các sao theo năm cho năm " + nam + ". Hãy mở lại lá số từ Thư phòng để phần lưu niên được tính đủ.");
+      m.ket();
+      return;
+    }
+    var d = so(L.diem) != null ? L.diem : 50, nhan = str(L.nhan) || ctx.nhan(d);
+    var tuoi = so(L.tuoi) != null ? L.tuoi : nam - ctx.namAm + 1;
+    m.cung = c;
+    m.tkTT = { cung: c.ten, nam: String(nam) };
+    m.moc = moc(m, { nam: nam, cung: c.ten });
+    m.mo();
+    var dv = laDT(L.daiVan) ? L.daiVan : null, cdv = dv ? ctx.cungTai(dv.chi) : null;
+    m.them("Năm " + nam + " là năm " + str(L.canChi) + ", bạn " + tuoi + " tuổi (tuổi âm). Tiểu hạn, tức cung mà năm đó bạn “đứng”, rơi vào cung " + c.ten + " tại " + c.chiTen + ", cung về " + ctx.mang(c.key) + ", " + ctx.coSaoDu(c) +
+      ". Điểm của năm là " + d + ", thuộc nhóm “" + nhan + "”" + (cdv ? "; năm này nằm trong chặng đại vận " + dv.tuTuoi + " đến " + dv.denTuoi + " tuổi qua cung " + cdv.ten : "") + ".");
+    if (!namNay) { m.them(lay(ctx.ND, "luuNien.namToi"), { nam: String(nam), cung: c.ten }, "luuNien|namToi"); }
+    m.them(lay(ctx.ND, "luuNien.theoCung." + c.key), { cung: c.ten }, "luuNien|cung|" + c.key);
+    doanKhiaCanh(m, c, "luu_nien", { boHai: true });
+    var sl = mang(mang(L.sao)[m12(L.tieuHanChi)]).filter(laDT);
+    if (sl.length) {
+      var tot = sl.filter(function (s) { return !!s.tot; }), xau = sl.filter(function (s) { return !s.tot; });
+      m.them("Mỗi năm, lá số có thêm một lớp sao lưu (sao đi theo năm, tên bắt đầu bằng chữ L.). Năm " + nam + ", các sao lưu ghé cung " + c.ten + " gồm " +
+        (tot.length ? noiDs(tot.map(damTen)) + " (sao đỡ)" : "") + (tot.length && xau.length ? ", cùng " : "") + (xau.length ? noiDs(xau.map(damTen)) + " (sao cần để ý)" : "") + ".");
+      [xau[0], tot[0]].forEach(function (s) {
+        if (!s) { return; }
+        m.them(lay(ctx.ND, "saoLuu." + s.key + ".nam"), { cung: c.ten }, "sl|" + s.key);
+      });
+    } else {
+      var tp = ctx.tamPhuongChi(c.chi).slice(1), quanh = [];
+      tp.forEach(function (ch) { mang(mang(L.sao)[ch]).forEach(function (s) { if (laDT(s) && quanh.length < 4) { quanh.push(s); } }); });
+      m.them("Mỗi năm, lá số có thêm một lớp sao lưu (sao đi theo năm, tên bắt đầu bằng chữ L.). Năm " + nam + " không có sao lưu nào đóng ngay cung " + c.ten +
+        (quanh.length ? "; ảnh hưởng đến từ ba cung chiếu về, nơi có " + noiDs(quanh.map(damTen)) : "") + ". Năm như vậy thường ít biến động lớn: việc đến đều, tùy sức mình mà làm.");
+    }
+    m.them(namNay ? lay(ctx.ND, "luuNien.theoDiem." + mucDiem(d)) : DIEM_NAM_TOI[mucDiem(d)]);
+    var co = [];
+    if (L.tamTai) { co.push("năm tam tai của tuổi bạn"); }
+    if (L.phamThaiTue) { co.push("năm trùng chi với năm sinh (phạm Thái Tuế)"); }
+    if (L.xungThaiTue) { co.push("năm xung với chi năm sinh (xung Thái Tuế)"); }
+    if (co.length) { m.them("Năm " + nam + " cũng là " + noiDs(co) + ". Điều này chỉ nhắc bạn đi chậm và giữ chắc hơn thường lệ; mục “Tam tai và xung Thái Tuế” ở cuối phần này nói rõ nên làm gì."); }
+    var bt = ctx.batTu, bl = null;
+    if (bt && typeof bt.luuNien === "function") { try { bl = bt.luuNien(nam); } catch (e) { bl = null; } }
+    if (laDT(bl) && str(bl.moTa)) { m.them("Đặt cạnh Bát Tự (cách đọc theo tám chữ can chi), năm này được đọc như sau. " + bl.moTa, null, "bt|ln|" + nam); }
+    if (namNay) {
+      var qt = ctx.quiz.quan_tam, kq = QUAN_TAM_CUNG[qt], cq = kq ? ctx.K[kq] : null;
+      if (cq) {
+        m.them("Bạn nói điều đang bận tâm nhất là " + QUAN_TAM_TEN[qt] + ", ứng với cung " + cq.ten + ". " +
+          (ctx.tamPhuongChi(c.chi).indexOf(cq.chi) >= 0 ? "Năm nay cung ấy nằm trong nhóm cung được tiểu hạn soi tới, nên chuyện bạn quan tâm sẽ có chuyển động rõ; đây là năm đáng để bỏ công vào nó."
+            : "Năm nay cung ấy không nằm trong tâm điểm của tiểu hạn, nên thay đổi lớn, nếu có, sẽ đến từ nỗ lực của bạn nhiều hơn là từ thời vận."));
+      }
+    }
+    m.ket();
+    m.visual = { type: "luunien", data: luuNienData(ctx, nam) };
+  }
+
+  B.nam_nay = function (m, ctx) { mucNam(m, ctx, ctx.namXem, true); };
+  B.nam_toi = function (m, ctx) { mucNam(m, ctx, ctx.namXem + 1, false); };
+
+  B.muoi_hai_thang = function (m, ctx) {
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    m.them(lay(ctx.ND, "thang.gioiThieu"), null, "thang|gt");
+    var th = ctx.thangHan(ctx.namXem).filter(function (x) { return so(x.thang) != null && so(x.diem) != null; });
+    if (th.length) {
+      var xs = th.slice().sort(function (a, b) { return (b.diem - a.diem) || (a.thang - b.thang); });
+      var cao = xs.slice(0, 3), thap = xs.slice(-3).reverse();
+      var CAU = lay(ctx.ND, "thang.theoDiem") || {};
+      var dong = function (x, i, nhom) {
+        var c = str(mang(CAU[nhom])[i % 3]).replace(/^[^:]{0,40}:\s*/, "");
+        return "**Tháng " + x.thang + "** (" + x.diem + " điểm): " + (c || (nhom === "cao" ? "hợp để khởi sự và gặp người quan trọng." : "nên làm chậm, giữ sức và tránh quyết định vội."));
+      };
+      m.them("Trong năm " + ctx.namXem + " (tính theo tháng âm lịch), ba tháng sáng nhất của bạn là tháng " + noiDs(cao.map(function (x) { return String(x.thang); })) + "; ba tháng nên đi chậm là tháng " + noiDs(thap.map(function (x) { return String(x.thang); })) + ".");
+      m.themDs(cao.map(function (x, i) { return dong(x, i, "cao"); }), "ul", "Ba tháng thuận nhất");
+      if (thap[0].diem < cao[0].diem) { m.themDs(thap.map(function (x, i) { return dong(x, i, "thap"); }), "ul", "Ba tháng nên chậm lại"); }
+      m.them("Cách dùng: việc cần sức và cần gặp may, như ký kết, ra mắt, phỏng vấn, nên xếp vào tháng sáng. Việc cần yên, như sửa sang, học thêm, nghỉ ngơi, xếp vào tháng chậm. Tháng điểm thấp không phải tháng xấu; nó chỉ hợp với loại việc khác.");
+    } else {
+      m.them("Lá số này được nạp ở dạng rút gọn nên chưa tính được điểm từng tháng. Hãy mở lại lá số từ Thư phòng để bảng mười hai tháng hiện đủ.");
+    }
+    m.ket();
+    m.visual = { type: "nhiet", data: th.map(function (x) { return { thang: x.thang, diem: x.diem, nhan: str(x.nhan) || ctx.nhan(x.diem) }; }) };
+  };
+
+  function tamNamData(ctx) {
+    return ctx.nam8().map(function (y) {
+      var L = ctx.luu(y);
+      if (!L) { return null; }
+      var c = ctx.cungTai(L.tieuHanChi), d = so(L.diem) != null ? L.diem : 50;
+      return { nam: y, canChi: canChiNam(ctx, y), diem: d, nhan: str(L.nhan) || ctx.nhan(d), cungTen: c ? c.ten : "", cungKey: c ? c.key : "" };
+    }).filter(laDT);
+  }
+
+  B.tam_nam = function (m, ctx) {
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    var a = tamNamData(ctx);
+    if (a.length) {
+      var mo = a.filter(function (x) { return x.diem >= 57; }), giu = a.filter(function (x) { return x.diem <= 43; });
+      m.them("Tám cột bên dưới là điểm của tám năm, từ " + a[0].nam + " đến " + a[a.length - 1].nam + ". Điểm mỗi năm tính từ các sao lưu tốt, xấu ở cung tiểu hạn và những cung chiếu về, cộng với nền của chính cung ấy và của chặng đại vận đang đi. " +
+        (mo.length ? "Năm mở (từ 57 điểm trở lên) gồm " + dsNam(ctx, mo.map(function (x) { return x.nam; })) + ". " : "Tám năm này không có năm nào vượt hẳn lên. ") +
+        (giu.length ? "Năm nên giữ (từ 43 điểm trở xuống) gồm " + dsNam(ctx, giu.map(function (x) { return x.nam; })) + ". " : "Không có năm nào rơi xuống mức phải giữ chặt. ") +
+        "Các năm còn lại ở thế cân bằng.");
+      var xs = a.slice().sort(function (x, y) { return (y.diem - x.diem) || (x.nam - y.nam); });
+      var cao = xs[0], thap = xs[xs.length - 1];
+      m.them("Năm sáng nhất là " + namCC(ctx, cao.nam) + ", " + cao.diem + " điểm, tiểu hạn ở cung " + cao.cungTen + ": nếu có việc lớn về " + ctx.mang(cao.cungKey) + ", đây là năm đáng chọn." +
+        (thap.diem < cao.diem ? " Năm cần giữ chắc nhất là " + namCC(ctx, thap.nam) + ", " + thap.diem + " điểm, tiểu hạn ở cung " + thap.cungTen + ": năm ấy nên làm ít mà kỹ, nhất là ở mảng " + ctx.mang(thap.cungKey) + "." : ""));
+      m.them("Cách dùng bảng này: dồn việc lớn vào năm mở; dùng năm giữ để học, sửa sang và dành dụm. Hai năm thấp liền nhau thì nên chuẩn bị quỹ dự phòng từ năm trước đó. Điểm năm chỉ là thời tiết; người đã mang áo mưa thì trời mưa vẫn đi được.");
+    } else {
+      m.them("Lá số này được nạp ở dạng rút gọn nên chưa tính được điểm từng năm. Hãy mở lại lá số từ Thư phòng để bảng tám năm hiện đủ.");
+    }
+    m.ket();
+    m.visual = { type: "luunien8", data: a.map(function (x) { return { nam: x.nam, canChi: x.canChi, diem: x.diem, nhan: x.nhan }; }) };
+  };
+
+  B.viec_lon = function (m, ctx) {
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    var ds = ["cuoi", "mua_nha", "doi_viec"];
+    if (ctx.quiz.nghe === "lam_chu" || ctx.quiz.nghe === "tu_do") { ds.push("mo_rong"); }
+    var mt = maTranData(ctx, ds);
+    m.them("Bảng bên dưới ghép tám năm tới với những việc lớn của đời người. Mỗi ô có ba mức: thuận rõ, được, và nên giữ. Cách tính: xem tiểu hạn năm đó có đi qua cung chủ về việc ấy không, có sao lưu hợp việc hội về không, và điểm chung của năm cao hay thấp.");
+    m.them(lay(ctx.ND, "viecNam.doi_viec.tieuChi"), null, "viecNam|doi_viec|tieuChi");
+    if (!ghiChuNho(m, ctx, "cưới hỏi, mua nhà hay đổi việc")) {
+      m.themDs(ds.map(function (k, i) { return cauNamViec(ctx, VIEC[k].ten, namTheoMuc(mt, i)); }), "ul", "Đọc nhanh theo từng việc");
+      ds.forEach(function (k, i) {
+        if (k === "cuoi" || k === "mua_nha") { return; }
+        ketLuanViec(m, ctx, k, namTheoMuc(mt, i));
+      });
+    }
+    m.them("Bảng này chỉ xét thời điểm. Hai điều kiện còn lại là người và tiền thì lá số không thay bạn chuẩn bị được. Năm thuận mà chưa sẵn sàng thì cứ để qua; năm chưa thuận mà việc đã chín thì vẫn làm được, chỉ cần kỹ hơn.");
+    m.ket();
+    m.visual = { type: "matran", data: mt };
+  };
+
+  B.tam_tai = function (m, ctx) {
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    var tt = [], pham = [], xung = [], co = false;
+    ctx.nam8().forEach(function (y) {
+      var L = ctx.luu(y);
+      if (!L) { return; }
+      co = true;
+      if (L.tamTai) { tt.push(y); }
+      if (L.phamThaiTue) { pham.push(y); }
+      if (L.xungThaiTue) { xung.push(y); }
+    });
+    var chiNam = CHI[m12(so(ctx.laSo.chiNam) != null ? ctx.laSo.chiNam : 0)];
+    if (co) {
+      m.them("Dân gian có ba kiểu “năm cần giữ” tính theo tuổi, tức theo chi năm sinh; bạn tuổi " + chiNam + ". Trong tám năm tới (" + ctx.namXem + " đến " + (ctx.namXem + 7) + "): " +
+        (tt.length ? "năm tam tai là " + dsNam(ctx, tt) : "không có năm tam tai") + "; " +
+        (pham.length ? "năm phạm Thái Tuế (năm trùng chi với năm sinh) là " + dsNam(ctx, pham) : "không có năm phạm Thái Tuế") + "; " +
+        (xung.length ? "năm xung Thái Tuế (năm có chi đối nghịch với chi năm sinh) là " + dsNam(ctx, xung) : "không có năm xung Thái Tuế") + ".");
+    }
+    m.them(lay(ctx.ND, "luuNien.tamTai"), null, "luuNien|tamTai");
+    if (pham.length || !xung.length) { m.them(lay(ctx.ND, "luuNien.phamThaiTue"), null, "luuNien|pham"); }
+    if (xung.length) { m.them(lay(ctx.ND, "luuNien.xungThaiTue"), null, "luuNien|xung"); }
+    var a = tamNamData(ctx), trung = a.filter(function (x) { return (tt.indexOf(x.nam) >= 0 || pham.indexOf(x.nam) >= 0 || xung.indexOf(x.nam) >= 0) && x.diem <= 43; });
+    m.them(trung.length ? "Đáng để ý nhất là năm " + dsNam(ctx, trung.map(function (x) { return x.nam; })) + ": vừa rơi vào một trong ba kiểu trên, vừa có điểm lưu niên thấp. Với năm như vậy, ba việc nên làm trước là giữ quỹ dự phòng, khám sức khỏe, và hoãn những cam kết lớn chưa gấp."
+      : "Trong tám năm tới, không có năm nào vừa rơi vào ba kiểu trên vừa có điểm lưu niên thấp. Các năm được nhắc tên vì thế chỉ cần sự cẩn thận thông thường: đi lại chậm hơn, giấy tờ kỹ hơn, lời nói nhẹ hơn.");
+    m.ket();
+  };
+
+  /* =====================================================================
+     16. BỘ DỰNG TỪNG MỤC — PHẦN VII: ĐÚC KẾT
+     ===================================================================== */
+  var HOA_TEN = { loc: "Hóa Lộc", quyen: "Hóa Quyền", khoa: "Hóa Khoa", ky: "Hóa Kỵ" };
+  var NHOM_MOTA = {
+    cam_lai: "quen sắp xếp và cầm lái", xung_pha: "quyết liệt, thích xông vào việc khó", toa_sang: "hướng ra ngoài, thích được nhìn thấy",
+    muu_tri: "thiên về suy tính và phân tích", em_diu: "mềm mỏng, trọng sự êm ấm", linh_hoat: "linh hoạt, dễ đổi theo hoàn cảnh"
+  };
+  var NHOM_CHU_DONG = { cam_lai: 1, xung_pha: 1, toa_sang: 1 };
+  var SINH_RA = { "Kim": "Thổ", "Thủy": "Kim", "Mộc": "Thủy", "Hỏa": "Mộc", "Thổ": "Hỏa" };   // hành sinh ra hành của bạn
+  var DUOC_SINH = { "Kim": "Thủy", "Thủy": "Mộc", "Mộc": "Hỏa", "Hỏa": "Thổ", "Thổ": "Kim" }; // hành được hành của bạn sinh
+  var LUC_HOP = [1, 0, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2];   // Tý–Sửu, Dần–Hợi, Mão–Tuất, Thìn–Dậu, Tỵ–Thân, Ngọ–Mùi
+  var TAM_HOP = [[8, 0, 4], [2, 6, 10], [5, 9, 1], [11, 3, 7]];   // Thân Tý Thìn · Dần Ngọ Tuất · Tỵ Dậu Sửu · Hợi Mão Mùi
+
+  B.tu_hoa_mach = function (m, ctx) {
+    var L = ctx.laSo, th = tuHoaData(ctx), menh = ctx.menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    var ds = ["loc", "quyen", "khoa", "ky"].filter(function (h) { return !!th[h]; });
+    if (ds.length) {
+      var can = str(L.canChiNam).split(" ")[0];
+      m.them("Tứ hóa là bốn “luồng khí” mà can của năm sinh gửi vào bốn ngôi sao. Bạn sinh năm " + str(L.canChiNam) + ", can " + can + ". Theo lệ, can " + can + " đưa " +
+        noiDs(ds.map(function (h) { return "**" + HOA_TEN[h] + "** vào sao **" + th[h].sao + "** (cung " + th[h].cungTen + ")"; })) + ".");
+      var MACH = { loc: "chỗ dễ có lộc là mảng ", quyen: "chỗ bạn nắm quyền quyết là mảng ", khoa: "chỗ bạn được tiếng tốt là mảng ", ky: "và chỗ hay bận lòng là mảng " };
+      m.them("Đọc nối lại thành một mạch: " + ds.map(function (h) { return MACH[h] + ctx.mang(th[h].cungKey) + " (cung " + th[h].cungTen + ")"; }).join("; ") +
+        ". Bốn điểm ấy giống bốn cái mốc trên bản đồ: ba mốc đầu là chỗ nên đặt sức, mốc cuối là chỗ nên đặt sự kiên nhẫn.");
+      var tp = ctx.tamPhuongChi(menh.chi);
+      var tot = ["loc", "quyen", "khoa"].filter(function (h) { return th[h] && tp.indexOf(m12(th[h].chi)) >= 0; });
+      var y = [];
+      if (tot.length >= 2) { y.push("có " + tot.length + " trong ba ngôi hóa tốt (" + noiDs(tot.map(function (h) { return HOA_TEN[h]; })) + ") nằm trong nhóm cung chiếu về Mệnh, nên lực đỡ dồn thẳng về con người bạn"); }
+      else if (tot.length === 1) { y.push(HOA_TEN[tot[0]] + " nằm trong nhóm cung chiếu về Mệnh, nên bạn hưởng trực tiếp luồng khí này"); }
+      else { y.push("ba ngôi hóa tốt đều nằm ngoài nhóm cung chiếu về Mệnh, nên cái lợi đến qua người khác và qua các mảng đời ấy nhiều hơn là qua bản thân bạn"); }
+      if (th.ky && tp.indexOf(m12(th.ky.chi)) >= 0) { y.push("Hóa Kỵ cũng nằm trong nhóm cung chiếu về Mệnh, nên nỗi bận lòng ấy là chuyện bạn mang theo bên mình, cần gỡ dần chứ không tránh được"); }
+      if (th.loc && th.ky && m12(th.loc.chi) === m12(th.ky.chi)) { y.push("Hóa Lộc và Hóa Kỵ cùng một cung, nên ở mảng ấy được và vướng đi liền nhau: có lợi thì cũng kèm một việc phải lo"); }
+      else if (th.loc && th.ky && m12(th.loc.chi + 6) === m12(th.ky.chi)) { y.push("Hóa Lộc và Hóa Kỵ nằm đối nhau, nên lộc đến hay kéo theo một mối bận lòng ở phía bên kia"); }
+      m.them("Với lá số của bạn: " + y.join("; ") + ".");
+    }
+    ["loc", "quyen", "khoa"].forEach(function (h) {
+      m.them(lay(ctx.ND, "tuHoaNghia." + h), null, "thn|" + h);
+      if (th[h] && th[h].cungKey) { m.them(lay(ctx.ND, "tuHoaCung." + h + "." + th[h].cungKey), { cung: th[h].cungTen }, "thc|" + h + "|" + th[h].cungKey); }
+    });
+    m.ket();
+    m.visual = { type: "tuhoa", data: th };
+  };
+
+  B.manh_mong = function (m, ctx) {
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    var xs = cungTheoDiem(ctx);
+    if (xs.length >= 6) {
+      var cao = xs.slice(0, 3), thap = xs.slice(-3).reverse();
+      var tb = Math.round(xs.reduce(function (s, c) { return s + c.diem; }, 0) / xs.length);
+      var nDo = xs.filter(function (c) { return c.diem >= 57; }).length, nCan = xs.filter(function (c) { return c.diem <= 43; }).length;
+      m.them("Xếp mười hai cung theo điểm, lá số của bạn có " + nDo + " cung có lực đỡ (từ 57 điểm), " + nCan + " cung có lực cản (từ 43 điểm trở xuống), còn lại ở thế cân bằng. Trung bình cả lá số là " + tb + " điểm. Con số này không nói bạn hơn hay kém ai; nó chỉ cho biết đường đi của bạn nhìn chung êm hay cần bỏ công nhiều.");
+      var kem = function (c) { return "cung " + c.ten + " (" + c.diem + " điểm), nói về " + ctx.mang(c.key); };
+      m.them("Ba chỗ dày nhất: " + cao.map(kem).join("; ") + ". Đây là nơi công bỏ ra dễ thành quả, nên đặt việc quan trọng vào đó.");
+      m.them("Ba chỗ mỏng nhất: " + thap.map(kem).join("; ") + ". Đây là nơi nên đi chậm, hỏi người rành và chuẩn bị trước.");
+      var z = thap[0], tp = ctx.tamPhuongChi(z.chi).slice(1);
+      var tbq = Math.round(tp.reduce(function (s, ch) { var c = ctx.cungTai(ch); return s + (c ? c.diem : 50); }, 0) / 3);
+      m.them("Riêng cung thấp nhất là " + z.ten + ": ba cung chiếu về nó có điểm trung bình " + tbq + ". " +
+        (tbq >= 54 ? "Mức này khá vững, nên chỗ mỏng ấy có nơi đỡ: khi mảng " + ctx.mang(z.key) + " gặp khó, thường có người hoặc có việc khác bù lại."
+          : "Mức này cũng không cao, nên chỗ mỏng ấy ít được đỡ sẵn. Bạn nên chủ động gia cố mảng " + ctx.mang(z.key) + " từ sớm, đừng đợi có chuyện mới lo."));
+      m.them("Một lá số đều điểm không hẳn hay hơn một lá số lệch. Lá số lệch cho người ta một thế mạnh rõ để dựa vào; lá số đều cho sự ổn định. Việc của bạn là dùng chỗ dày để nuôi chỗ mỏng, chứ không cố làm cho mọi cung bằng nhau.");
+    }
+    m.ket();
+    m.visual = {
+      type: "cancung", data: xs.map(function (c) { return { key: c.key, ten: c.ten, diem: c.diem, nhan: c.nhanDiem, tt: ttCua(c).toUpperCase(), than: c.laThan === true }; })
+    };
+  };
+
+  B.doi_chieu_bt = function (m, ctx) {
+    var bt = ctx.batTu, menh = ctx.menh, BTN = lay(ctx.ND, "batTu") || {};
+    m.cung = menh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    m.them(BTN.gioiThieu, null, "bt|gt");
+    if (!bt) {
+      m.them("Lá số này chưa lập được tứ trụ Bát Tự (thường do thiếu dữ kiện ngày giờ sinh), nên phần đối chiếu để ngỏ. Khi có đủ, bạn sẽ thấy ở đây bốn trụ năm, tháng, ngày, giờ, hành nào dày, hành nào mỏng, và chỗ hai hệ cùng nói về bạn.");
+      m.them(lay(BTN, "doiChieu.mo"), null, "bt|dc|mo");
+      m.ket();
+      return;
+    }
+    var nc = bt.nhatChu || {}, can = str(nc.canTen), ndC = lay(BTN, "nhatChu." + can) || {};
+    var tv = bt.thanVuong || {}, kl = str(tv.ketLuan);
+    m.them(lay(BTN, "doiChieu.mo"), null, "bt|dc|mo");
+    m.them("Nhật chủ (chữ can của ngày sinh, đại diện cho chính bạn) là **" + can + "**, thuộc hành " + str(nc.hanh) + ". " + str(ndC.hinhAnh) + " " + str(ndC.tinhCach), null, "bt|nc|" + can);
+    if (kl) {
+      m.them("Xét cả tám chữ, nhật chủ của bạn ở thế **" + (kl === "trung hòa" ? "trung hòa" : "thân " + kl) + "**" + (so(tv.diem) != null ? " (" + tv.diem + "/100)" : "") + ". “Thân vượng” nghĩa là hành của mình được nâng đỡ nhiều; “thân nhược” nghĩa là hành của mình bị các hành khác lấn. Không thế nào tốt hơn thế nào; mỗi thế có cách sống hợp riêng. " +
+        (kl === "vượng" ? str(ndC.vuong) : kl === "nhược" ? str(ndC.nhuoc) : "Ở thế trung hòa, bạn không quá cứng cũng không quá mềm: dễ thích nghi, ít khi rơi vào hai thái cực, và nên giữ chính sự cân bằng ấy bằng nếp sống đều."), null, "bt|tv");
+    }
+    if (str(bt.mua)) { m.them(lay(BTN, "mua." + bt.mua), null, "bt|mua"); }
+    var dt = bt.dungThan || {}, hd = mang(dt.hanh).filter(function (h) { return !!str(h); });
+    if (hd.length) { m.them(lay(BTN, "dungThan." + hd[0]), null, "bt|dungThan"); }
+    var nhom = ctx.nhomMenh(), chuDong = !!NHOM_CHU_DONG[nhom];
+    var hop = kl === "trung hòa" || (chuDong && kl === "vượng") || (!chuDong && kl === "nhược");
+    m.them("Giờ đặt hai hệ cạnh nhau. Tử Vi: cung Mệnh của bạn " + ctx.coSaoDu(menh) + ", thuộc kiểu người " + (NHOM_MOTA[nhom] || NHOM_MOTA.linh_hoat) + ". Bát Tự: nhật chủ " + can + (kl ? ", " + (kl === "trung hòa" ? "thế trung hòa" : "thân " + kl) : "") +
+      ". " + (hop ? "Hai hệ nói khá khớp nhau: nét bạn thấy ở cung Mệnh cũng là nét tám chữ xác nhận." : "Hai hệ nói hai mặt khác nhau: bên ngoài bạn hiện ra một kiểu, bên trong khí chất lại nghiêng về kiểu khác."));
+    m.them(lay(BTN, "doiChieu." + (hop ? "hop" : "lech")), null, "bt|dc|kl");
+    if (hd.length) {
+      m.them("Về ngũ hành: bản mệnh theo Tử Vi của bạn thuộc hành " + ctx.hanhMenh + ", còn Bát Tự gợi ý nên bổ sung hành " + noiDs(hd) + ". " +
+        (hd.indexOf(ctx.hanhMenh) >= 0 ? "Hai gợi ý trùng nhau, nên các lời khuyên về màu, hướng ở mục kế tiếp bạn có thể dùng trọn." : "Hai gợi ý không trùng: bạn có thể dùng màu, hướng theo bản mệnh cho không gian sống, và thêm một chút hành " + hd[0] + " cho những việc cần cân lại sức, như chỗ nghỉ ngơi hay góc làm việc."));
+    }
+    m.ket();
+    var tru = [];
+    ["nam", "thang", "ngay", "gio"].forEach(function (k) {
+      var t = lay(bt, "tru." + k);
+      if (!laDT(t)) { return; }
+      tru.push({ nhan: str(t.nhan) || { nam: "Năm", thang: "Tháng", ngay: "Ngày", gio: "Giờ" }[k], canChi: str(t.canChi), thapThan: k === "ngay" ? "Nhật chủ" : str(t.thapThan), napAm: str(lay(t, "napAm.ten")) || str(t.napAm), hanhCan: str(t.hanhCan), hanhChi: str(t.hanhChi) });
+    });
+    m.visual = {
+      type: "battu", data: {
+        tru: tru, nhatChu: { canTen: can, hanh: str(nc.hanh) }, nguHanhPct: laDT(bt.nguHanhPct) ? bt.nguHanhPct : null,
+        ketLuan: kl ? "Nhật chủ **" + can + "** (" + str(nc.hanh) + "), " + (kl === "trung hòa" ? "thế trung hòa" : "thân " + kl) + (hd.length ? "; hành nên bổ sung: " + noiDs(hd) : "") + "." : ""
+      }
+    };
+  };
+
+  B.mau_huong = function (m, ctx) {
+    var hm = ctx.hanhMenh, cm = lay(ctx.ND, "caiMenh.theoHanh." + hm) || {}, hmN = lay(ctx.ND, "hanhMenh." + hm) || {};
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    m.them(cm.doan, null, "caiMenh|doan");
+    var ds = [];
+    if (mang(cm.mau).length) { ds.push("Màu nên dùng nhiều: " + mang(cm.mau).join(", ") + "."); }
+    if (mang(cm.huong).length) { ds.push("Hướng hợp để đặt bàn làm việc, giường ngủ: " + mang(cm.huong).join(", ") + "."); }
+    if (mang(cm.gio).length) { ds.push("Khung giờ hợp cho việc quan trọng: giờ " + mang(cm.gio).join(", giờ ") + "."); }
+    if (str(cm.vat)) { ds.push("Vật nhỏ nên có: " + thuongDau(cm.vat)); }
+    if (mang(hmN.so).length) { ds.push("Con số gắn với hành " + hm + ": " + mang(hmN.so).join(" và ") + "."); }
+    m.themDs(ds, "ul", "Gợi ý nhanh cho bản mệnh " + ctx.tkGoc.napAm + " (hành " + hm + ")");
+    m.them("Hành sinh ra hành " + hm + " là hành " + SINH_RA[hm] + ", nên các màu và vật thuộc hành " + SINH_RA[hm] + " cũng hợp với bạn. Hãy dùng những gợi ý này cho những lựa chọn vốn phải chọn hằng ngày, như màu áo, chỗ ngồi, giờ hẹn; không cần đổi cả nếp sống vì chúng.");
+    m.ket();
+  };
+
+  B.nguoi_hop = function (m, ctx) {
+    var hm = ctx.hanhMenh, L = ctx.laSo, nb = ctx.K.no_boc, pt = ctx.K.phu_the, hd = ctx.K.huynh_de;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    m.them(lay(ctx.ND, "caiMenh.nguoiHop"), null, "caiMenh|nguoiHop");
+    var chi = m12(so(L.chiNam) != null ? L.chiNam : 0);
+    m.them("Cụ thể với bạn: bản mệnh hành " + hm + ", nên người mệnh " + SINH_RA[hm] + " (" + SINH_RA[hm] + " sinh " + hm + ") thường nâng bạn lên; người cùng mệnh " + hm + " dễ hiểu bạn; còn với người mệnh " + DUOC_SINH[hm] + ", bạn là người hay cho đi (" + hm + " sinh " + DUOC_SINH[hm] +
+      "). Bạn tuổi " + CHI[chi] + ", thuộc nhóm tam hợp " + (TAM_HOP.filter(function (g3) { return g3.indexOf(chi) >= 0; })[0] || [chi]).map(function (c) { return CHI[c]; }).join(" – ") + ", và hợp đôi (lục hợp) với tuổi " + CHI[LUC_HOP[chi]] + ". Tuổi đối xung là " + CHI[m12(chi + 6)] +
+      ": không phải kỵ nhau, chỉ là hai người hay nhìn một việc từ hai phía ngược nhau, nên cần kiên nhẫn hơn khi làm chung.");
+    var bo = [nb, pt, hd].filter(laDT).sort(function (a, b) { return b.diem - a.diem; });
+    if (bo.length) {
+      m.them("Trên lá số, trong ba cung nói về người đi cùng (Nô Bộc, Phu Thê, Huynh Đệ), cung cao điểm nhất là " + bo[0].ten + " (" + bo[0].diem + " điểm). Nhóm người dễ đưa bạn lên nhất vì thế là " + (CUNG_NGUOI[bo[0].key] || "những người thuộc cung ấy") + ". Việc lớn nên có họ đi cùng.");
+    }
+    m.ket();
+  };
+
+  B.giai_han = function (m, ctx) {
+    var hm = ctx.hanhMenh;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    var a = tamNamData(ctx).filter(function (x) { return x.diem <= 43; }).sort(function (x, y) { return (x.diem - y.diem) || (x.nam - y.nam); }).slice(0, 3);
+    m.them("“Giải hạn” ở đây hiểu theo nghĩa đời thường: làm trước những việc giúp năm khó trôi qua nhẹ hơn. Không cần lễ lạt tốn kém; cần sự chuẩn bị. " +
+      (a.length ? "Trong tám năm tới, những năm bạn nên chuẩn bị kỹ nhất là " + noiDs(a.map(function (x) { return x.nam + " (" + x.diem + " điểm, tiểu hạn ở cung " + x.cungTen + ")"; })) + "."
+        : "Trong tám năm tới, lá số của bạn không có năm nào điểm thấp hẳn, nên các việc dưới đây làm như thói quen giữ nền là đủ."));
+    var gh = mang(lay(ctx.ND, "caiMenh.giaiHan")).filter(function (x) { return !!str(x); });
+    if (gh.length) {
+      var h = m.hat("gh"), chon = [];
+      for (var i = 0; i < gh.length && chon.length < 6; i++) { chon.push(gh[(h + i) % gh.length]); }
+      m.themDs(chon, "ul", "Những việc nên làm trước năm khó");
+    }
+    m.them(lay(ctx.ND, "caiMenh.tuDuong." + hm), null, "caiMenh|tuDuong");
+    m.ket();
+  };
+
+  B.khong_quyet = function (m, ctx) {
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    m.them(lay(ctx.ND, "loiKet.khongQuyet"), null, "loiKet|khongQuyet");
+    var can = cungTheoDiem(ctx).filter(function (c) { return c.diem === 50; }).slice(0, 4);
+    var vcd = CUNG_KEYS.map(function (k) { return ctx.K[k]; }).filter(function (c) { return laDT(c) && !chinhTinhCua(c).length; }).slice(0, 3);
+    var y = [];
+    if (can.length) { y.push("các cung " + noiDs(can.map(function (c) { return c.ten; })) + " đều ở mức cân bằng 50 điểm, tức là nơi sao tốt và sao xấu ngang nhau, nên lựa chọn của bạn ở những mảng ấy có sức nặng nhất"); }
+    if (vcd.length) { y.push("cung " + noiDs(vcd.map(function (c) { return c.ten; })) + " không có chính tinh, nên ở đó bạn tự vẽ nhiều hơn là đi theo khuôn có sẵn"); }
+    if (ctx.laSo.gioUocLuong) { y.push("giờ sinh chưa rõ, nên những gì phụ thuộc vào giờ (cung Mệnh, cung Thân, nhiều sao phụ) chỉ nên đọc tham khảo"); }
+    if (y.length) { m.them("Riêng với lá số của bạn, phần để ngỏ còn rộng hơn mức thường: " + y.join("; ") + "."); }
+    m.ket();
+  };
+
+  B.cam_tay = function (m, ctx) {
+    var L = ctx.laSo, menh = ctx.menh, than = ctx.than;
+    m.hoiTT = false;
+    m.moc = moc(m);
+    m.mo();
+    m.them(lay(ctx.ND, "loiKet.camTay"), null, "loiKet|camTay");
+    m.them("Bạn có thể in riêng trang này, chụp lại, hoặc chép vào sổ; mỗi lần phân vân trước một việc lớn, đọc lại mất chưa tới một phút. Ba lời nhắc ở cuối trang được rút từ ba chỗ: cung dày nhất của lá số, cung cần giữ, và vận của năm đang xem.");
+    var xs = cungTheoDiem(ctx), th = tuHoaData(ctx), dong = [];
+    dong.push(["Cung Mệnh", "tại " + menh.chiTen + ", " + ctx.chuSao(menh, true)]);
+    dong.push(["Cung Thân", than.key === "menh" ? "cùng cung Mệnh" : "cư " + than.ten + " tại " + than.chiTen]);
+    dong.push(["Bản mệnh · Cục", ctx.tkGoc.napAm + " (" + ctx.hanhMenh + ") · " + ctx.tkGoc.cuc]);
+    if (ctx.chanDung && str(ctx.chanDung.ten)) { dong.push(["Hình mẫu", ctx.chanDung.ten]); }
+    if (xs.length) {
+      dong.push(["Chỗ dày nhất", "cung " + xs[0].ten + " (" + xs[0].diem + " điểm)"]);
+      dong.push(["Chỗ cần giữ", "cung " + xs[xs.length - 1].ten + " (" + xs[xs.length - 1].diem + " điểm)"]);
+    }
+    if (th.loc) { dong.push(["Hóa Lộc", th.loc.sao + " ở cung " + th.loc.cungTen]); }
+    if (th.ky) { dong.push(["Hóa Kỵ", th.ky.sao + " ở cung " + th.ky.cungTen]); }
+    var c = ctx.dv ? ctx.cungTai(ctx.dv.chi) : null;
+    if (c && !ctx.dvChuaVao) { dong.push(["Chặng đang đi", ctx.dv.tuTuoi + " đến " + ctx.dv.denTuoi + " tuổi, qua cung " + c.ten + " (" + (so(ctx.dv.diem) != null ? ctx.dv.diem : c.diem) + " điểm)"]); }
+    var ln = luuNienData(ctx, ctx.namXem);
+    if (ln) { dong.push(["Năm " + ctx.namXem, ln.canChi + ", tiểu hạn ở cung " + ln.cungTen + " (" + ln.diem + " điểm, " + ln.nhan + ")"]); }
+    var cm = lay(ctx.ND, "caiMenh.theoHanh." + ctx.hanhMenh) || {};
+    if (mang(cm.mau).length) { dong.push(["Màu · hướng hợp", mang(cm.mau).slice(0, 2).join(", ") + " · " + mang(cm.huong).join(", ")]); }
+    var lk = [];
+    if (xs.length) {
+      lk.push("Dựa vào cung " + xs[0].ten + ": đặt việc quan trọng vào mảng " + ctx.mang(xs[0].key) + ".");
+      lk.push(th.ky ? "Kiên nhẫn với cung " + th.ky.cungTen + ", nơi Hóa Kỵ đóng: gỡ từng việc, đừng né." : "Đi chậm ở cung " + xs[xs.length - 1].ten + ": hỏi người rành và chuẩn bị trước.");
+    }
+    if (ln) { lk.push(ln.diem >= 57 ? "Năm " + ctx.namXem + " thuận: việc đã chuẩn bị thì cứ bước tới." : ln.diem >= 50 ? "Năm " + ctx.namXem + " cân bằng: giữ nhịp đều, làm xong việc đang dở." : "Năm " + ctx.namXem + " nên giữ: làm ít mà kỹ, để dành sức và tiền."); }
+    m.ket();
+    m.visual = { type: "camtay", data: { dong: dong.map(function (d) { return [d[0], lamSach(d[1])]; }), loiKhuyen: lk } };
+  };
+
+  /* =====================================================================
+     17. RÁP BÀI
+     ===================================================================== */
+  // tomTat: mẫu ND.tieuDeTomTat (đủ token mới dùng) + một câu nêu phụ tinh nổi bật ở lần đầu nhắc tới cung.
+  function tomTatCua(m) {
+    var ctx = m.ctx, cung = m.cung, k;
+    var t = {};
+    for (k in ctx.tkGoc) { if (Object.prototype.hasOwnProperty.call(ctx.tkGoc, k) && k !== "dam") { t[k] = ctx.tkGoc[k]; } }
+    if (cung) {
+      var ch = ctx.chinhCua(cung);
+      t.cung = cung.ten;
+      t.chi = cung.chiTen;
+      t.sao = !ch.ds.length ? "thế vô chính diệu" : (ch.muon ? "sao mượn " : "") + noiDs(ch.ds.map(damSao));
+    }
+    if (m.tkTT) { for (k in m.tkTT) { if (Object.prototype.hasOwnProperty.call(m.tkTT, k)) { t[k] = m.tkTT[k]; } } }
+    var s = thayToken(str(lay(ctx.ND, "tieuDeTomTat." + m.ma)), t);
+    if (!s || /\{[A-Za-z0-9_]+\}/.test(s)) {
+      s = cung ? "Cung " + cung.ten + " tại " + cung.chiTen + " có " + t.sao + ", " + cung.diem + " điểm (" + cung.nhanDiem + ")."
+        : "Đọc cùng cung Mệnh tại " + ctx.menh.chiTen + " (" + ctx.chuSao(ctx.menh, true) + ") và chặng đại vận đang đi.";
+    }
+    if (m.hoiTT && cung && !ctx.ttCung[cung.key]) {
+      var p = phuNoiBat(cung, "all", 3, m.ma === "hoa_ky");
+      if (p.length) { s += " Trong cung còn có " + noiDs(p.map(damTen)) + "."; }
+      ctx.ttCung[cung.key] = 1;
+    }
+    return lamSach(s);
+  }
+
+  // Không để mục nào rỗng hoặc quá mỏng: thêm đoạn dùng chung chưa dùng, cuối cùng là một câu riêng theo tiêu đề.
+  function damBao(m) {
+    var ctx = m.ctx, soDoan = m.doan.filter(function (d) { return typeof d === "string"; }).length;
+    if (soDoan >= 2 && m.doDai() >= 380) { return; }
+    var h = m.hat("bs");
+    for (var i = 0; i < BO_SUNG.length; i++) {
+      if (m.them(BO_SUNG[(h + i) % BO_SUNG.length])) { return; }
+    }
+    m.them("Mục “" + m.tieuDe + "” nên đọc cùng cung Mệnh tại " + ctx.menh.chiTen + " (" + ctx.menh.diem + " điểm) và chặng đại vận bạn đang đi: một nét trên lá số chỉ rõ nghĩa khi đặt cạnh con người và thời điểm.");
+  }
+
+  function dungMuc(ctx, x) {
+    var m = new Muc(ctx, x[0], x[1], x[2], x[3]);
+    try {
+      if (typeof B[m.ma] === "function") { B[m.ma](m, ctx); }
+    } catch (e) {
+      ctx.loi.push(m.ma + ": " + (e && e.message ? e.message : String(e)));
+    }
+    if (!m.moc) { m.moc = moc(m); }
+    damBao(m);
+    var tieuDe = m.tieuDe;
+    if (m.ma === "nam_nay") { tieuDe = "Năm nay: " + namCC(ctx, ctx.namXem); }
+    if (m.ma === "nam_toi") { tieuDe = "Năm tới: " + namCC(ctx, ctx.namXem + 1); }
+    var r = { so: m.so, ma: m.ma, tieuDe: tieuDe, moc: lamSach(m.moc), tomTat: tomTatCua(m), van: m.html() };
+    if (m.visual && m.visual.type && m.visual.data != null) { r.visual = m.visual; }
+    return r;
+  }
+
+  // Bốn nét "độ hiếm" từ bảng thống kê TK (không có TK thì vẫn nêu nét, bỏ tỷ lệ).
+  function doHiemData(ctx) {
+    var TK = ctx.TK, L = ctx.laSo, menh = ctx.menh, r = [];
+    var ds = chinhTinhCua(menh);
+    function pct(nhom, khoa) { var v = TK ? so(lay(TK, nhom) && TK[nhom][khoa]) : null; return v; }
+    if (ds.length) {
+      var key = ds.map(function (s) { return s.key; }).join("+"), sang = ds.map(function (s) { return s.sang || ""; }).join("+");
+      var p1 = pct("menhChinhTinhSang", key + "|" + sang);
+      r.push({
+        pct: p1 != null ? p1 : pct("menhChinhTinh", key),
+        gt: noiDs(ds.map(tenSang)) + " thủ Mệnh" + (p1 != null ? "" : " (không xét độ sáng)"),
+        giai: ds.length > 1 ? "Hai chính tinh cùng ngồi một cung là thế ít gặp hơn hẳn một sao đứng riêng." : "Tính cả vị trí lẫn độ sáng của sao; cùng một sao, sáng hay tối là hai kiểu người khác nhau."
+      });
+    } else {
+      r.push({ pct: pct("menhChinhTinh", "vcd"), gt: "Cung Mệnh vô chính diệu", giai: "Cung Mệnh không có sao nào trong mười bốn chính tinh, phải mượn sao cung đối diện để đọc." });
+    }
+    var cl = L.canLuong || {};
+    if (so(cl.tong) != null) { r.push({ pct: pct("canLuong", String(cl.tong)), gt: "Cân lượng " + str(cl.moTa), giai: "Con số dân gian cộng từ năm, tháng, ngày, giờ sinh; phần đông rơi vào khoảng 3 đến 5 lượng." }); }
+    r.push({ pct: pct("diemMenh", String(menh.diem)), gt: "Cung Mệnh " + menh.diem + " điểm", giai: "Điểm cung Mệnh cho biết quanh con người bạn sao đỡ nhiều hay sao cản nhiều." });
+    if (menh.tuan || menh.triet) {
+      r.push({ pct: TK ? so(menh.tuan && menh.triet ? null : (menh.triet ? TK.menhTriet : TK.menhTuan)) : null, gt: "Cung Mệnh gặp " + (menh.tuan && menh.triet ? "cả Tuần lẫn Triệt" : menh.triet ? "Triệt" : "Tuần"), giai: "Dấu chắn nằm ngay cung Mệnh khiến cái hay đến chậm hơn, cái dở cũng nhẹ đi." });
+    } else {
+      r.push({ pct: pct("napAm", ctx.tkGoc.napAm), gt: "Bản mệnh " + ctx.tkGoc.napAm, giai: "Nạp âm là tên gọi bản mệnh theo năm sinh; ba mươi nạp âm chia khá đều nhau." });
+    }
+    return r.filter(function (x) { return !!x.gt; }).slice(0, 4);
+  }
+
+  function thongTinData(ctx) {
+    var L = ctx.laSo, I = laDT(L.input) ? L.input : {}, d = L.duong || {}, a = L.am || {}, r = [];
+    if (ctx.coTen) { r.push(["Tên gọi", ctx.ten]); }
+    r.push(["Năm", (so(d.nam) != null ? d.nam + " " : "") + str(L.canChiNam)]);
+    r.push(["Tháng", (so(d.thang) != null ? d.thang + " " : "") + (so(a.thang) != null ? "(" + a.thang + (a.nhuan ? " nhuận" : "") + ") " : "") + str(L.canChiThang)]);
+    r.push(["Ngày", (so(d.ngay) != null ? d.ngay + " " : "") + (so(a.ngay) != null ? "(" + a.ngay + ") " : "") + str(L.canChiNgay)]);
+    var gio = L.gioUocLuong ? "chưa rõ, tạm tính giờ " + str(L.gioTen)
+      : (so(I.gio) != null ? I.gio + " giờ" + (so(I.phut) != null ? " " + I.phut + " phút" : "") : "giờ " + str(L.gioTen)) + (str(L.canChiGio) ? " " + L.canChiGio : "");
+    r.push(["Giờ", gio]);
+    r.push(["Âm dương", str(L.amDuong)]);
+    r.push(["Bản mệnh", ctx.tkGoc.napAm + " · " + ctx.tkGoc.cuc + (str(lay(L, "sinhKhac.moTa")) ? " (" + L.sinhKhac.moTa + ")" : "")]);
+    if (str(lay(L, "canLuong.moTa"))) { r.push(["Cân lượng", L.canLuong.moTa]); }
+    if (str(L.menhChu)) { r.push(["Chủ mệnh", L.menhChu]); }
+    if (str(L.thanChu)) { r.push(["Chủ thân", L.thanChu]); }
+    r.push(["Năm xem", ctx.namXem + " " + canChiNam(ctx, ctx.namXem) + " · " + ctx.tuoi + " tuổi"]);
+    return r.filter(function (x) { return !!str(x[1]).trim(); });
+  }
+
+  var DOC_NHANH = {
+    su_nghiep: [18, 20, 23, 30, 31, 65, 68, 2],
+    tai_loc: [32, 33, 34, 36, 41, 65, 68, 2],
+    tinh_duyen: [42, 43, 44, 46, 48, 53, 68, 2],
+    suc_khoe: [54, 55, 56, 59, 62, 65, 68, 2],
+    hieu_minh: [1, 2, 4, 5, 17, 65, 68, 81]
+  };
+  var CUNG_PHAN = {
+    "I": ["menh", "phuc_duc", "thien_di"],
+    "II": ["quan_loc", "no_boc", "thien_di", "menh"],
+    "III": ["tai_bach", "dien_trach", "phuc_duc"],
+    "IV": ["phu_the", "tu_tuc", "phu_mau", "huynh_de"],
+    "V": ["tat_ach", "phuc_duc", "menh"]
+  };
+  function dongCung(ctx, cung, chu) {
+    return {
+      key: cung.key, ten: cung.ten, chu: str(chu) || str(lay(ctx.ND, "cung." + cung.key + ".chu")),
+      saoChu: chuoiSaoDs(chinhTinhCua(cung)), diem: cung.diem, nhan: cung.nhanDiem, tt: ttCua(cung).toUpperCase()
+    };
+  }
+  function cungLienQuan(ctx, p) {
+    var r = [], da = {};
+    function them(cung, chu) { if (laDT(cung) && !da[cung.key]) { da[cung.key] = 1; r.push(dongCung(ctx, cung, chu)); } }
+    if (CUNG_PHAN[p.so]) {
+      CUNG_PHAN[p.so].forEach(function (k, i) {
+        them(ctx.K[k]);
+        if (p.so === "I" && i === 0 && ctx.than.key !== "menh") { them(ctx.than, "nơi cung Thân đóng"); }
+      });
+    } else if (p.so === "VI") {
+      if (ctx.dv) { them(ctx.cungTai(ctx.dv.chi), ctx.dvChuaVao ? "chặng đại vận đầu tiên" : "chặng đại vận đang đi"); }
+      [0, 1].forEach(function (i) {
+        var L = ctx.luu(ctx.namXem + i);
+        if (L) { them(ctx.cungTai(L.tieuHanChi), "tiểu hạn năm " + (ctx.namXem + i)); }
+      });
+      if (ctx.dvToi) { them(ctx.cungTai(ctx.dvToi.chi), "chặng đại vận kế tiếp"); }
+    } else {
+      var th = tuHoaData(ctx);
+      ["loc", "quyen", "khoa", "ky"].forEach(function (h) { if (th[h]) { them(ctx.cungTai(th[h].chi), "nơi " + HOA_TEN[h] + " đóng"); } });
+      them(ctx.menh);
+    }
+    return r;
+  }
+
+  var LOI_KET = [
+    "Bài đọc dừng ở đây. Nếu phải giữ lại một điều, hãy giữ điều này: lá số của {ten} có chỗ dày để dựa và chỗ mỏng cần chăm, và cả hai đều là của mình. Chỗ dày không phải để khoe, chỗ mỏng không phải để buồn.",
+    "Tám mươi mốt mục vừa rồi vẽ một tấm bản đồ, không vẽ một con đường. Đường đi là thứ {ten} chọn mỗi ngày: nhận việc nào, thương ai, nghỉ lúc nào, đứng dậy ra sao. Tấm bản đồ chỉ giúp những lựa chọn ấy bớt mò mẫm.",
+    "Hãy quay lại bài này sau một năm. Những đoạn hôm nay đọc thấy chưa đúng có thể khi ấy sẽ rõ nghĩa hơn; những đoạn hôm nay thấy đúng có thể đã được bạn sống khác đi. Cả hai đều là dấu hiệu tốt: bạn đang cầm lái."
+  ];
+
+  LUAN.dungBai = function (laSo, batTu, quiz, opts) {
+    if (!laDT(laSo) || !Array.isArray(laSo.cung) || laSo.cung.filter(laDT).length < 12) {
+      throw new Error("LUAN.dungBai: thiếu lá số hợp lệ (cần đối tượng do TV.lapLaSo trả về).");
+    }
+    var ctx = new NguCanh(laSo, batTu, quiz, opts);
+    ctx.ttCung = {};
+    ctx.loi = [];
+    var ND = ctx.ND, tim = typeof ND.chanDungTim === "function" ? ND.chanDungTim : function (key) {
+      var r = null;
+      mang(ND.chanDung).forEach(function (x) { if (laDT(x) && x.key === key) { r = x; } });
+      return r;
+    };
+    var chon = {};
+    try { if (typeof ND.chanDungChon === "function") { chon = ND.chanDungChon(laSo, ctx.batTu) || {}; } } catch (e) { chon = {}; }
+    ctx.chanDung = str(chon.tuVi) ? (tim(chon.tuVi) || null) : null;
+    ctx.chanDungBT = ctx.batTu && str(chon.batTu) ? (tim(chon.batTu) || null) : null;
+    ctx.doHiem = doHiemData(ctx);
+
+    var menh = ctx.menh, than = ctx.than, ctM = chinhTinhCua(menh);
+    var the = [
+      { nhan: ctM.length ? "CHÍNH TINH THỦ MỆNH · ĐỘ SÁNG " + ctM.map(function (s) { return s.sang || "–"; }).join(", ") : "CUNG MỆNH · VÔ CHÍNH DIỆU",
+        gt: ctM.length ? ctM.map(function (s) { return s.ten; }).join(" · ") : "Mượn " + (ctx.chinhCua(menh).ds.map(function (s) { return s.ten; }).join(" · ") || "sao cung đối") },
+      { nhan: "CUNG THÂN · " + (than.key === "menh" ? "ĐỒNG CUNG MỆNH" : "CƯ " + than.ten.toUpperCase()), gt: chinhTinhCua(than).map(function (s) { return s.ten; }).join(" · ") || "Vô chính diệu" },
+      { nhan: "MỆNH CỤC · CÂN LƯỢNG " + str(lay(laSo, "canLuong.moTa")).toUpperCase(), gt: ctx.tkGoc.napAm + " · " + ctx.tkGoc.cuc }
+    ];
+
+    var mucTheoSo = {};
+    DS_MUC.forEach(function (x) { mucTheoSo[x[0]] = dungMuc(ctx, x); });
+
+    var TB = lay(ND, "trang.bai") || {};
+    var phan = PHAN.map(function (p, i) {
+      var muc = [];
+      for (var n = p.tu; n <= p.den; n++) { if (mucTheoSo[n]) { muc.push(mucTheoSo[n]); } }
+      var cung = p.cung ? ctx.K[p.cung] : (ctx.dv ? ctx.cungTai(ctx.dv.chi) : null);
+      var r = {
+        so: p.so, ten: p.ten, tenPhu: p.tenPhu, phu: str(mang(TB.phuDePhan)[i]),
+        cungLienQuan: cungLienQuan(ctx, p), muc: muc, nghi: str(mang(TB.nghiNhip)[i])
+      };
+      if (cung) {
+        r.tamPhuong = tamPhuongData(ctx, cung);
+        r.diemNguon = { key: cung.key, tro: phuCua(cung, "tot").length, ep: phuCua(cung, "xau").length, diem: cung.diem };
+      }
+      return r;
+    });
+
+    var lk = LOI_KET.map(function (s) { return ctx.xuLy(s); }).filter(function (s) { return !!s; });
+    var th = tuHoaData(ctx), tuHoaMap = {};
+    Object.keys(th).forEach(function (h) { tuHoaMap[h] = { sao: th[h].sao, key: th[h].key, cungTen: th[h].cungTen, cungKey: th[h].cungKey, chi: th[h].chi }; });
+
+    return {
+      ten: ctx.coTen ? ctx.ten : "",
+      tieuDe: str(TB.tieuDe) || str(ctx.CFG.tieuDeBai) || "Một Đời Người Trên Một Lá Số",
+      heThong: (str(ctx.opts.he) === "battu" && ctx.batTu) ? "Tử Vi · Bát Tự" : "Tử Vi",
+      namXem: ctx.namXem,
+      tuoi: ctx.tuoi,
+      chanDung: ctx.chanDung,
+      chanDungBT: ctx.chanDungBT,
+      the: the,
+      doHiem: ctx.doHiem,
+      thongTin: thongTinData(ctx),
+      docNhanh: (DOC_NHANH[ctx.quiz.quan_tam] || DOC_NHANH.hieu_minh).slice(),
+      diemCung: cungTheoDiem(ctx).map(function (c) { return { key: c.key, ten: c.ten, diem: c.diem, nhan: c.nhanDiem, tt: ttCua(c).toUpperCase(), than: c.laThan === true }; }),
+      tuHoaMap: tuHoaMap,
+      phan: phan,
+      loiKet: { tieuDe: ctx.coTen ? "Gửi " + ctx.ten : "Gửi bạn", van: lk.join("\n\n") },
+      soMuc: DS_MUC.length,
+      loi: ctx.loi
+    };
+  };
+
+  // Tiện ích kiểm bài (dùng cho tests/ và scripts/smoke.js): trả về danh sách lỗi dạng chuỗi, rỗng nếu bài sạch.
+  LUAN.kiemBai = function (bai) {
+    var loi = [];
+    if (!laDT(bai)) { return ["bài không phải đối tượng"]; }
+    var json = "";
+    try { json = JSON.stringify(bai); } catch (e) { return ["bài không tuần tự hóa JSON được: " + e.message]; }
+    var tk = json.match(/\{[A-Za-z0-9_]+\}/g);
+    if (tk) { loi.push("còn token chưa thay: " + tk.slice(0, 5).join(" ")); }
+    // Chuỗi cấm chỉ xét trong các giá trị chuỗi (null hợp lệ của JSON không tính).
+    (function quet(x, duong) {
+      if (typeof x === "string") {
+        var bad = CAM.exec(x);
+        if (bad) { loi.push("còn chuỗi cấm ở " + duong + ": …" + x.substr(Math.max(0, bad.index - 30), 70) + "…"); }
+      } else if (Array.isArray(x)) {
+        x.forEach(function (y, i) { quet(y, duong + "[" + i + "]"); });
+      } else if (laDT(x)) {
+        Object.keys(x).forEach(function (k) { quet(x[k], duong + "." + k); });
+      }
+    })(bai, "bai");
+    var dem = 0;
+    mang(bai.phan).forEach(function (p) {
+      mang(p.muc).forEach(function (m) {
+        dem++;
+        var chu = str(m.van).replace(/<[^>]+>/g, "").trim();
+        if (chu.length < 300) { loi.push("mục " + m.so + " (" + m.ma + ") quá ngắn: " + chu.length + " ký tự"); }
+        if (!str(m.moc).trim()) { loi.push("mục " + m.so + " (" + m.ma + ") thiếu câu neo"); }
+        if (!str(m.tomTat).trim()) { loi.push("mục " + m.so + " (" + m.ma + ") thiếu tóm tắt"); }
+        if (/\*\*/.test(str(m.van))) { loi.push("mục " + m.so + " (" + m.ma + ") còn dấu ** chưa đổi"); }
+      });
+    });
+    if (mang(bai.phan).length !== PHAN.length) { loi.push("số phần = " + mang(bai.phan).length + ", cần " + PHAN.length); }
+    if (dem !== DS_MUC.length) { loi.push("số mục = " + dem + ", cần " + DS_MUC.length); }
+    mang(bai.loi).forEach(function (x) { loi.push("lỗi khi dựng: " + x); });
+    return loi;
+  };
+})(typeof window !== "undefined" ? window : globalThis);
